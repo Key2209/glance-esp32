@@ -1,0 +1,36 @@
+<RCC>
+    <qresource prefix="/">
+        <file>fonts/MaShanZheng-Regular.ttf</file>
+        <file>fonts/OFL.txt</file>
+    </qresource>
+    <qresource prefix="/ui">
+        <file>Main.qml</file>
+        <file>UsbDebug.qml</file>
+        <file>components/GlanceTheme.qml</file>
+        <file>components/qmldir</file>
+        <file>components/Glyph.qml</file>
+        <file>components/AppButton.qml</file>
+        <file>components/Card.qml</file>
+        <file>components/ConfirmPopup.qml</file>
+        <file>components/PageBody.qml</file>
+        <file>components/DeviceCard.qml</file>
+        <file>components/Landscape.qml</file>
+        <file>components/PlayerCard.qml</file>
+        <file>components/MediaSlider.qml</file>
+        <file>components/MusicButton.qml</file>
+        <file>components/MusicLyrics.qml</file>
+        <file>components/MusicArtwork.qml</file>
+        <file>components/MusicLight.qml</file>
+        <file>components/Sidebar.qml</file>
+        <file>components/MetricCard.qml</file>
+        <file>components/PeripheralBattery.qml</file>
+        <file>components/LineChart.qml</file>
+        <file>components/StatusPill.qml</file>
+        <file>components/ToggleRow.qml</file>
+        <file>pages/OverviewPage.qml</file>
+        <file>pages/DevicesPage.qml</file>
+        <file>pages/ComputerPage.qml</file>
+        <file>pages/MediaPage.qml</file>
+        <file>pages/SettingsPage.qml</file>
+    </qresource>
+</RCC>

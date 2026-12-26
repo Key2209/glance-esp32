@@ -1,0 +1,16 @@
+function(embed_art source asset_dir)
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/desk_images.c")
+    set(content "#include \"lvgl.h\"\n\n")
+    foreach(image IN ITEMS tide album_day album_moon album_dawn vinyl)
+        set(asset "${asset_dir}/${image}.png")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${asset}")
+        file(READ "${asset}" bytes HEX)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${bytes}")
+        string(APPEND content "_Alignas(4) static const uint8_t ${image}_png[] = {\n${bytes}\n};\n")
+        string(APPEND content "const lv_image_dsc_t desk_${image} = {\n"
+            "    .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RAW },\n"
+            "    .data_size = sizeof(${image}_png), .data = ${image}_png\n};\n\n")
+    endforeach()
+    file(GENERATE OUTPUT "${generated}" CONTENT "${content}")
+    set(${source} "${generated}" PARENT_SCOPE)
+endfunction()

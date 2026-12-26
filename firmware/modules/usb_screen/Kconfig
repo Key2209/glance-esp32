@@ -1,0 +1,16 @@
+menu "Glance USB display"
+    config GLANCE_USB_SCREEN
+        bool "USB screen with hardware JPEG decode"
+        depends on IDF_TARGET_ESP32P4
+        default y
+
+    config GLANCE_SCREEN_SERIAL
+        bool "Mirror over the USB Serial/JTAG connector"
+        depends on GLANCE_USB_SCREEN && ESP_CONSOLE_USB_SERIAL_JTAG
+        default n
+
+    config GLANCE_SCREEN_VENDOR
+        bool "Windows IDD compatible vendor interface on the UTMI port"
+        depends on GLANCE_USB_SCREEN
+        default y
+endmenu

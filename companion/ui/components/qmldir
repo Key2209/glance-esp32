@@ -1,0 +1,20 @@
+singleton GlanceTheme 1.0 GlanceTheme.qml
+Glyph 1.0 Glyph.qml
+AppButton 1.0 AppButton.qml
+Card 1.0 Card.qml
+ConfirmPopup 1.0 ConfirmPopup.qml
+PageBody 1.0 PageBody.qml
+DeviceCard 1.0 DeviceCard.qml
+Landscape 1.0 Landscape.qml
+PlayerCard 1.0 PlayerCard.qml
+MediaSlider 1.0 MediaSlider.qml
+MusicButton 1.0 MusicButton.qml
+MusicLyrics 1.0 MusicLyrics.qml
+MusicArtwork 1.0 MusicArtwork.qml
+MusicLight 1.0 MusicLight.qml
+StatusPill 1.0 StatusPill.qml
+MetricCard 1.0 MetricCard.qml
+PeripheralBattery 1.0 PeripheralBattery.qml
+LineChart 1.0 LineChart.qml
+ToggleRow 1.0 ToggleRow.qml
+Sidebar 1.0 Sidebar.qml

@@ -1,0 +1,43 @@
+# Local builds and generated ESP-IDF configuration
+build/
+build-*/
+managed_components/
+sdkconfig
+sdkconfig.old
+compile_commands.json
+/companion/**/bin/
+/companion/**/obj/
+
+# Workstation files and diagnostics
+.vscode/
+.vs/
+__pycache__/
+*.log
+flash-*.bin
+backups/
+/*.bmp
+/*.zip
+/*.7z
+*.pyc
+*.dmp
+*.user
+*.user.*
+*.bin
+*.elf
+*.map
+
+# Local credentials and private material
+secrets/
+.env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.p12
+*-private.pem
+*.pem
+*.p8
+*.jks
+*.keystore
+*.local
+credentials.json

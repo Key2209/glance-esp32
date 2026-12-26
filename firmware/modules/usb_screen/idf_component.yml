@@ -1,0 +1,6 @@
+dependencies:
+  espressif/tinyusb:
+    version: "==0.21.0~6"
+    require: private
+    rules:
+      - if: "target == esp32p4"

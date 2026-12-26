@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+
+set(GLANCE_BOARD waveshare_p4_7b CACHE STRING "Glance board profile")
+set(board_dir "${CMAKE_CURRENT_LIST_DIR}/boards/${GLANCE_BOARD}")
+if(NOT EXISTS "${board_dir}/CMakeLists.txt")
+    message(FATAL_ERROR "Unknown Glance board: ${GLANCE_BOARD}")
+endif()
+set(EXTRA_COMPONENT_DIRS app ui modules "${board_dir}")
+set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;config/boards/${GLANCE_BOARD}.defaults")
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+idf_build_set_property(GLANCE_BOARD "${GLANCE_BOARD}")
+idf_build_set_property(MINIMAL_BUILD ON)
+project(glance)

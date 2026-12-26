@@ -1,0 +1,19 @@
+menu "Glance"
+    config GLANCE_WIFI
+        bool "Wi-Fi station and clock synchronization"
+        default y
+
+    config GLANCE_BLE
+        bool "BLE discovery and connections"
+        depends on BT_NIMBLE_ENABLED
+        default y
+
+    config GLANCE_TZ
+        string "POSIX time zone"
+        default "CST-8"
+
+    config GLANCE_SNTP_SERVER
+        string "SNTP server"
+        depends on GLANCE_WIFI
+        default "pool.ntp.org"
+endmenu
