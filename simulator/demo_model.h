@@ -9,6 +9,7 @@ typedef struct {
     unsigned track;
     uint32_t playhead_ms;
     unsigned sample;
+    int last_scene;
 } demo_t;
 
 void demo_defaults(demo_t *demo);

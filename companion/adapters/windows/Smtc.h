@@ -23,6 +23,9 @@ struct NowPlaying {
     Artwork art;
     bool playing = false, nativeSeek = false, windowToggle = false;
     int position = 0, positionMs = 0, duration = 0, flags = 0;
+    int durationMs = 0;
+    double rate = 1.0;
+    QElapsedTimer sampledAt;
 
     enum Capability { Previous = 1, Toggle = 2, Next = 4, Seek = 8 };
     bool qq() const {
@@ -30,6 +33,9 @@ struct NowPlaying {
                app.compare(QStringLiteral("Tencent.QQMusic"), Qt::CaseInsensitive) == 0;
     }
     bool supports(const QString &verb) const;
+    bool canSeekWindow(const QqMusic &window) const;
+    bool needsWindowTimeline(qint64 ageMs) const;
+    void advance(int elapsedMs, int limitMs = 65535000);
     void reconcileQQ(const QqMusic &window, int elapsedMs);
     static NowPlaying fromSystem(const QJsonObject &data);
 };
@@ -46,12 +52,13 @@ signals:
 private:
     QJsonObject exchange(const QJsonObject &request);
     QThread thread_;
-    QMutex exchangeLock_;
+    QMutex mediaLock_;
     QProcess *bridge_;
     QElapsedTimer seekProbe_, retry_;
     QString seekSession_, seekTitle_, seekArtist_;
     std::atomic_bool refreshQQ_{false};
     bool observedPlaying_ = false;
+    int seekRetryMs_ = 1500;
     QqMusic lastWindow_;
     Artwork cached_;
 };

@@ -1,6 +1,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include "demo_model.h"
+#include "components.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,6 +76,92 @@ static void swipe(lv_indev_t *input, int left, int top, int end_x, int end_y)
     lv_refr_now(NULL);
 }
 
+static void settle(void)
+{
+    uint32_t start = SDL_GetTicks();
+    while (SDL_GetTicks() - start < 350U) {
+        lv_timer_handler();
+        SDL_Delay(5);
+    }
+}
+
+static int check_computer(lv_indev_t *input, demo_t *demo)
+{
+    if (pc_view_index() != 0) return 1;
+    swipe(input, 270, 250, 760, 250);
+    if (pc_view_index() != 0) return 2;
+    swipe(input, 760, 250, 270, 250);
+    if (pc_view_index() != 1 || desk_ui_modal()) return 3;
+    swipe(input, 560, 250, 551, 252);
+    if (pc_view_index() != 1) return 4;
+    swipe(input, 600, 170, 482, 390);
+    if (pc_view_index() != 1) return 5;
+    swipe(input, 500, 330, 500, 160);
+    if (pc_view_index() != 1 || desk_ui_modal()) return 6;
+    swipe(input, 760, 250, 270, 265);
+    if (pc_view_index() != 2) return 7;
+    swipe(input, 760, 250, 270, 250);
+    if (pc_view_index() != 2) return 8;
+    swipe(input, 270, 250, 760, 250);
+    if (pc_view_index() != 1) return 9;
+    press(input, 885, 462);
+    if (!desk_ui_modal()) return 10;
+    swipe(input, 620, 295, 452, 295);
+    if (!desk_ui_modal() || pc_view_index() != 1 || abs(demo->model.desktop.browser - 25) > 4) return 11;
+    desk_ui_back();
+    swipe(input, 510, 10, 510, 154);
+    if (!desk_ui_modal() || pc_view_index() != 1) return 12;
+    desk_ui_back();
+    swipe(input, 270, 96, 760, 96);
+    if (pc_view_index() != 0 || desk_ui_modal()) return 13;
+    swipe(input, 760, 96, 270, 96);
+    if (pc_view_index() != 1) return 14;
+    swipe(input, 760, 381, 270, 381);
+    if (pc_view_index() != 2) return 15;
+    demo->model.motion = true;
+    desk_ui_update(&demo->model);
+    swipe(input, 270, 250, 760, 250);
+    settle();
+    if (pc_view_index() != 1) return 16;
+    swipe(input, 270, 250, 760, 250);
+    settle();
+    if (pc_view_index() != 0 || desk_ui_modal()) return 17;
+    desk_model_t *model = &demo->model;
+    model->motion = false;
+    desk_ui_update(model);
+    for (int card = 0; card < 3; ++card) {
+        if (card) swipe(input, 760, 250, 270, 250);
+        if (pc_view_index() != card) return 18;
+        for (int point = 0; point < 3; ++point) {
+            press(input, 411 + point * 101, 96);
+            if (pc_view_index() != card || desk_ui_modal()) return 28;
+            press(input, 490 + point * 22, 392);
+            if (pc_view_index() != card || desk_ui_modal()) return 29;
+        }
+        press(input, 473, 462);
+        if (!desk_ui_modal()) return 19;
+        int target = model->desktop.output == 1 ? 0 : 1;
+        press(input, 480, 134 + target * 55);
+        if (!desk_ui_modal() || model->desktop.output != target) return 20;
+        int previous = model->desktop.browser;
+        swipe(input, 548, 295, previous < 50 ? 645 : 452, 295);
+        if (!desk_ui_modal() || model->desktop.browser == previous) return 21;
+        desk_ui_back();
+        if (desk_ui_modal() || pc_view_index() != card) return 22;
+        press(input, 145, 555);
+        press(input, 395, 555);
+        if (pc_view_index() != card || desk_ui_modal()) return 23;
+        on_action(DESK_TOGGLE_LINK, 0, demo);
+        if (model->connected) return 24;
+        press(input, 473, 462);
+        if (desk_ui_modal() || model->desktop.output != target) return 25;
+        on_action(DESK_TOGGLE_LINK, 0, demo);
+        if (!model->connected || model->samples != 1 || model->rate_samples != 1) return 26;
+        if (pc_view_index() != card) return 27;
+    }
+    return 0;
+}
+
 static int check_dropdown(lv_indev_t *input, demo_t *demo)
 {
     desk_model_t *model = &demo->model;
@@ -129,6 +216,57 @@ static int check_dropdown(lv_indev_t *input, demo_t *demo)
     return 0;
 }
 
+static int check_desktop(lv_indev_t *input, demo_t *demo)
+{
+    desk_model_t *model = &demo->model;
+    desk_desktop_t *desktop = &model->desktop;
+    desk_ui_show(DESK_COMPUTER);
+    press(input, 885, 457);
+    if (!desk_ui_modal()) return 62;
+    int volume = model->pc_volume, backlight = model->brightness;
+    swipe(input, 525, 233, 452, 233);
+    swipe(input, 620, 295, 548, 295);
+    swipe(input, 465, 357, 645, 357);
+    if (abs(desktop->music - 25) > 4 || abs(desktop->browser - 50) > 4 ||
+        abs(desktop->game - 75) > 4 || model->pc_volume != volume) return 63;
+    swipe(input, 611, 419, 452, 419);
+    if (abs(desktop->brightness - 25) > 4 || model->brightness != backlight) return 64;
+    press(input, 600, 145);
+    press(input, 480, 189);
+    if (desktop->output != 1 || !desk_ui_modal()) return 65;
+    press(input, 600, 145);
+    desk_ui_back();
+    if (!desk_ui_modal() || desktop->output != 1) return 66;
+    press(input, 460, 509);
+    if (demo->last_scene != 0) return 67;
+    desktop->scenes = 1;
+    desktop->browser = 101;
+    desk_ui_update(model);
+    press(input, 710, 509);
+    swipe(input, 560, 295, 645, 295);
+    if (demo->last_scene != 0 || desktop->browser != 101) return 68;
+    desktop->scenes = 3;
+    desktop->valid = false;
+    desk_ui_update(model);
+    press(input, 710, 509);
+    swipe(input, 452, 233, 684, 233);
+    if (demo->last_scene != 0 || abs(desktop->music - 25) > 4) return 69;
+    desktop->valid = true;
+    desk_ui_update(model);
+    press(input, 710, 509);
+    if (demo->last_scene != 1) return 70;
+    desk_ui_back();
+    if (desk_ui_modal()) return 71;
+    desk_ui_quick();
+    swipe(input, 610, 429, 800, 429);
+    if (abs(desktop->brightness - 75) > 4 || model->brightness != backlight) return 72;
+    press(input, 790, 52);
+    desk_ui_back();
+    if (!desk_ui_modal()) return 73;
+    desk_ui_back();
+    return desk_ui_modal() ? 74 : 0;
+}
+
 static int check_control_center(lv_indev_t *input, demo_t *demo)
 {
     desk_model_t *model = &demo->model;
@@ -153,11 +291,11 @@ static int check_control_center(lv_indev_t *input, demo_t *demo)
     if (model->night || !model->motion) return 8;
     press(input, 825, 308);
     if (model->motion) return 9;
-    swipe(input, 886, 396, 702, 396);
+    swipe(input, 886, 377, 702, 377);
     if (abs(model->brightness - 58) > 4) return 10;
-    swipe(input, 630, 462, 798, 462);
+    swipe(input, 630, 481, 798, 481);
     if (abs(model->pc_volume - 75) > 4 || model->volume != 58) return 11;
-    swipe(input, 733, 528, 606, 528);
+    swipe(input, 733, 533, 606, 533);
     if (abs(model->volume - 25) > 4 || !desk_ui_modal()) return 12;
 
     press(input, 826, 216);
@@ -219,18 +357,18 @@ static int check_control_center(lv_indev_t *input, demo_t *demo)
     model->pc_volume_available = false;
     desk_ui_update(model);
     press(input, 826, 216);
-    swipe(input, 600, 462, 885, 462);
+    swipe(input, 600, 481, 885, 481);
     if (!desk_ui_modal() || model->playing != playing || model->pc_volume != original_volume ||
         model->connected) return 32;
     model->connected = model->pc_volume_available = true;
     desk_ui_update(model);
-    press(input, 378, 462);
+    press(input, 378, 481);
     if (!model->pc_muted || model->muted) return 33;
-    press(input, 378, 462);
-    press(input, 378, 528);
+    press(input, 378, 481);
+    press(input, 378, 533);
     if (!model->muted || model->pc_muted) return 34;
-    press(input, 378, 528);
-    swipe(input, 695, 528, 742, 431);
+    press(input, 378, 533);
+    swipe(input, 695, 533, 742, 431);
     if (!desk_ui_modal() || model->pc_volume != original_volume) return 35;
     desk_ui_back();
     desk_ui_back();
@@ -251,26 +389,27 @@ static int check_control_center(lv_indev_t *input, demo_t *demo)
         desk_ui_back();
         if (desk_ui_modal()) return 42;
     }
-    return check_dropdown(input, demo);
+    int result = check_dropdown(input, demo);
+    return result ? result : check_desktop(input, demo);
 }
 
 typedef struct { int red, green, blue; } sky_sample_t;
 
-static bool sample_sky(lv_display_t *display, int left, int top, sky_sample_t *sample)
+static bool sample_region(lv_display_t *display, SDL_Rect area, sky_sample_t *sample)
 {
-    enum { WIDTH = 224, HEIGHT = 150, COUNT = WIDTH * HEIGHT };
-    static uint32_t pixels[COUNT];
-    const SDL_Rect area = {left, top, WIDTH, HEIGHT};
+    static uint32_t pixels[224 * 150];
+    int count = area.w * area.h;
+    if (count <= 0 || (size_t)count > sizeof pixels / sizeof *pixels) return false;
     lv_refr_now(display);
     if (SDL_RenderReadPixels(lv_sdl_window_get_renderer(display), &area, SDL_PIXELFORMAT_ARGB8888,
-                             pixels, WIDTH * sizeof(*pixels))) return false;
+                             pixels, area.w * sizeof(*pixels))) return false;
     int red = 0, green = 0, blue = 0;
-    for (unsigned index = 0; index < COUNT; ++index) {
+    for (int index = 0; index < count; ++index) {
         red += (pixels[index] >> 16) & 255;
         green += (pixels[index] >> 8) & 255;
         blue += pixels[index] & 255;
     }
-    *sample = (sky_sample_t){red / COUNT, green / COUNT, blue / COUNT};
+    *sample = (sky_sample_t){red / count, green / count, blue / count};
     return true;
 }
 
@@ -293,9 +432,9 @@ static int check_clock(lv_display_t *display, lv_indev_t *input, demo_t *demo)
         if (!demo_set_time(demo, scenes[index].time) || !demo_set_weather(demo, scenes[index].weather)) return 2;
         on_action(DESK_REFRESH_WEATHER, 0, demo);
         if (strcmp(model->clock, scenes[index].time) || model->weather_code != scenes[index].code) return 3;
-        if (!sample_sky(display, 630, 96, &home[index])) return 4;
+        if (!sample_region(display, (SDL_Rect){630, 96, 224, 150}, &home[index])) return 4;
         desk_ui_quick();
-        if (!desk_ui_modal() || !sample_sky(display, 56, 266, &center[index])) return 5;
+        if (!desk_ui_modal() || !sample_region(display, (SDL_Rect){56, 31, 224, 25}, &center[index])) return 5;
         desk_ui_back();
         if (desk_ui_modal()) return 6;
         printf("%s %s: home #%02x%02x%02x, center #%02x%02x%02x\n", model->clock, scenes[index].weather,
@@ -305,7 +444,7 @@ static int check_clock(lv_display_t *display, lv_indev_t *input, demo_t *demo)
     for (unsigned index = 0; index < SCENE_COUNT; ++index) {
         if (index == 1) continue;
         if (color_distance(home[1], home[index]) < 8) return 7;
-        if (color_distance(center[1], center[index]) < 8) return 8;
+        if (color_distance(center[1], center[index]) != 0) return 8;
     }
     if (home[1].green < home[3].green + 24 || color_distance(home[0], home[2]) < 8) return 9;
     on_action(DESK_TOGGLE_FORMAT, 0, demo);
@@ -437,6 +576,67 @@ static int check_text_sweep(lv_display_t *display, desk_model_t *model, bool foc
     return 0;
 }
 
+static int check_lyric_clock(desk_model_t *model)
+{
+    model->playing = true;
+    desk_music_sync_t *sync = &model->sync;
+    sync->start_ms = 20000;
+    sync->position_ms = 21000;
+    sync->end_ms = 36000;
+    ++sync->sequence;
+    desk_ui_update(model);
+    if (lyric_position() != 21000) return 25;
+
+    const int errors[] = {-240, 180, -24, 24};
+    for (unsigned sample = 0; sample < sizeof(errors) / sizeof(errors[0]); ++sample) {
+        uint32_t prior = lyric_position();
+        sync->position_ms = (int32_t)prior + errors[sample];
+        ++sync->sequence;
+        desk_ui_update(model);
+        if (lyric_position() != prior) return 26;
+        for (int step = 0; step < 10; ++step) {
+            ink_time += 100;
+            uint32_t now = lyric_position();
+            uint32_t advance = now - prior;
+            if (advance < 88 || advance > 112) return 27;
+            if (sample == 0 && advance >= 100) return 28;
+            if (sample == 1 && advance <= 100) return 29;
+            if (sample >= 2 && advance != 100) return 30;
+            prior = now;
+        }
+    }
+
+    const uint32_t paused = lyric_position();
+    model->playing = false;
+    desk_ui_update(model);
+    ink_time += 60;
+    if (lyric_position() != paused) return 31;
+    sync->position_ms = paused - 80;
+    ++sync->sequence;
+    desk_ui_update(model);
+    ink_time += 800;
+    if (lyric_position() != sync->position_ms) return 32;
+    model->playing = true;
+    desk_ui_update(model);
+    ink_time += 40;
+    if (lyric_position() != sync->position_ms + 40) return 33;
+    sync->position_ms += 120;
+    ++sync->sequence;
+    desk_ui_update(model);
+    if (lyric_position() != sync->position_ms) return 34;
+
+    sync->position_ms -= 2000;
+    ++sync->sequence;
+    desk_ui_update(model);
+    if (lyric_position() != sync->position_ms) return 35;
+    sync->position_ms += 90;
+    sync->start_ms = sync->position_ms;
+    ++sync->sequence;
+    desk_ui_update(model);
+    if (lyric_position() != sync->start_ms) return 36;
+    return 0;
+}
+
 static int check_ink(lv_display_t *display, desk_model_t *model)
 {
     static uint8_t mask[INK_HEIGHT][INK_WIDTH];
@@ -502,7 +702,8 @@ static int check_ink(lv_display_t *display, desk_model_t *model)
     if (ink_frame(display, 40, frame) || !memcmp(frame, reference, sizeof(frame))) return 14;
     if (memcmp(reference[INK_HEIGHT / 2], frame[INK_HEIGHT / 2], sizeof(frame) / 2)) return 15;
     int result = check_text_sweep(display, model, false);
-    return result ? result : check_text_sweep(display, model, true);
+    if (!result) result = check_text_sweep(display, model, true);
+    return result ? result : check_lyric_clock(model);
 }
 
 static void read_keys(demo_t *demo)
@@ -539,13 +740,25 @@ static void read_keys(demo_t *demo)
     memcpy(previous, keys, sizeof(previous));
 }
 
+static bool parse_point(const char *horizontal, const char *vertical, lv_point_t *point)
+{
+    char *end;
+    long left = strtol(horizontal, &end, 10);
+    if (end == horizontal || *end || left < 0 || left >= DESK_WIDTH) return false;
+    long top = strtol(vertical, &end, 10);
+    if (end == vertical || *end || top < 0 || top >= DESK_HEIGHT) return false;
+    *point = (lv_point_t){left, top};
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     const char *screenshot = NULL;
-    lv_point_t taps[16];
-    unsigned tap_count = 0;
+    struct { lv_point_t start, end; bool drag; } gestures[16];
+    unsigned gesture_count = 0;
     desk_page_t start_page = DESK_HOME;
     bool quick = false, dropdown = false, screen = false, test_center = false, test_clock = false;
+    bool test_computer = false;
     bool full = false, lyrics = false, wide = false, test = false, test_ink = false;
     radio_kind_t wireless = RADIO_COUNT;
     demo_t demo;
@@ -554,14 +767,14 @@ int main(int argc, char **argv)
     for (int index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "--screenshot") == 0 && index + 1 < argc) {
             screenshot = argv[++index];
-        } else if (strcmp(argv[index], "--tap") == 0 && index + 2 < argc) {
-            if (tap_count == sizeof(taps) / sizeof(taps[0])) goto usage;
-            char *end;
-            long left = strtol(argv[++index], &end, 10);
-            if (end == argv[index] || *end || left < 0 || left >= DESK_WIDTH) goto usage;
-            long top = strtol(argv[++index], &end, 10);
-            if (end == argv[index] || *end || top < 0 || top >= DESK_HEIGHT) goto usage;
-            taps[tap_count++] = (lv_point_t){left, top};
+        } else if (strcmp(argv[index], "--tap") == 0 || strcmp(argv[index], "--swipe") == 0) {
+            bool drag = strcmp(argv[index], "--swipe") == 0;
+            int points = drag ? 4 : 2;
+            if (gesture_count == sizeof(gestures) / sizeof(gestures[0]) || index + points >= argc) goto usage;
+            if (!parse_point(argv[index + 1], argv[index + 2], &gestures[gesture_count].start)) goto usage;
+            if (drag && !parse_point(argv[index + 3], argv[index + 4], &gestures[gesture_count].end)) goto usage;
+            gestures[gesture_count++].drag = drag;
+            index += points;
         } else if (strcmp(argv[index], "--page") == 0 && index + 1 < argc) {
             const char *const names[] = { "home", "computer", "music", "settings" };
             const char *name = argv[++index];
@@ -583,6 +796,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[index], "--check-music") == 0) test = true;
         else if (strcmp(argv[index], "--check-ink") == 0) test_ink = true;
         else if (strcmp(argv[index], "--check-control-center") == 0) test_center = true;
+        else if (strcmp(argv[index], "--check-computer") == 0) test_computer = true;
         else if (strcmp(argv[index], "--check-clock") == 0) test_clock = true;
         else if (strcmp(argv[index], "--quick") == 0) quick = true;
         else if (strcmp(argv[index], "--dropdown") == 0) dropdown = true;
@@ -593,7 +807,7 @@ int main(int argc, char **argv)
         else goto usage;
     }
 
-    if ((tap_count || dropdown) && !screenshot) goto usage;
+    if ((gesture_count || dropdown) && !screenshot) goto usage;
     if (dropdown && (quick || screen || wireless != RADIO_COUNT)) goto usage;
     lv_init();
     lv_display_t *display = lv_sdl_window_create(DESK_WIDTH, DESK_HEIGHT);
@@ -604,12 +818,14 @@ int main(int argc, char **argv)
     }
     lv_sdl_window_set_title(display, "Glance  /  Simulator  /  1024 x 600");
     lv_sdl_window_set_resizeable(display, false);
-    lv_indev_t *mouse = test_center || test_clock || tap_count || dropdown ? test_pointer() : lv_sdl_mouse_create();
+    lv_indev_t *mouse = test_center || test_clock || test_computer || gesture_count || dropdown ?
+                        test_pointer() : lv_sdl_mouse_create();
 
-    if (test || test_center || test_clock) demo.model.motion = false;
+    if (test || test_center || test_clock || test_computer) demo.model.motion = false;
     demo_start(&demo);
     desk_ui_init(lv_screen_active(), mouse, on_action, on_radio, &demo);
     if (full || wide || test || test_ink) start_page = DESK_MUSIC;
+    if (test_computer) start_page = DESK_COMPUTER;
     desk_ui_show(start_page);
     desk_ui_update(&demo.model);
     if (full || wide) desk_ui_music_mode(lyrics, wide);
@@ -618,24 +834,30 @@ int main(int argc, char **argv)
     else if (screen) desk_ui_screen();
     else if (wireless != RADIO_COUNT) desk_ui_wireless(wireless);
 
-    if (test || test_ink || test_center || test_clock) {
+    if (test || test_ink || test_center || test_clock || test_computer) {
         int result = test_clock ? check_clock(display, mouse, &demo) :
+                     test_computer ? check_computer(mouse, &demo) :
                      test_center ? check_control_center(mouse, &demo) :
                      test_ink ? check_ink(display, &demo.model) : check_music(&demo);
-        const char *check = test_clock ? "Clock" : test_center ? "Control center" : test_ink ? "Music ink" : "Music touch";
+        const char *check = test_clock ? "Clock" : test_computer ? "Computer cards" :
+                            test_center ? "Control center" : test_ink ? "Music ink" : "Music touch";
         if (result) fprintf(stderr, "%s check failed at step %d\n", check, result);
         else printf("%s checks passed\n", check);
         lv_deinit();
         return result;
     }
     if (screenshot) {
-        for (unsigned index = 0; index < tap_count; ++index)
-            press(mouse, taps[index].x, taps[index].y);
-        uint32_t start = SDL_GetTicks();
-        while (SDL_GetTicks() - start < 310U) {
-            lv_timer_handler();
-            SDL_Delay(5);
+        for (unsigned index = 0; index < gesture_count; ++index) {
+            const lv_point_t start = gestures[index].start;
+            if (gestures[index].drag) {
+                const lv_point_t end = gestures[index].end;
+                swipe(mouse, start.x, start.y, end.x, end.y);
+            } else {
+                press(mouse, start.x, start.y);
+            }
+            if (demo.model.motion && index + 1 < gesture_count) settle();
         }
+        settle();
         const int result = save_screenshot(display, screenshot);
         if (result != 0) fprintf(stderr, "Could not save screenshot: %s\n", SDL_GetError());
         lv_deinit();
@@ -662,7 +884,7 @@ usage:
     fprintf(stderr, "Usage: %s [--page home|computer|music|settings] [--time HH:MM]\n"
                     "          [--weather clear|partly|cloudy|overcast|fog|rain|snow|storm|none]\n"
                     "          [--full] [--lyrics] [--wide] [--paused] [--night] [--static] [--offline] [--unpaired]\n"
-                    "          [--quick|--wifi|--ble|--screen] [[--dropdown] [--tap x y]... --screenshot output.bmp]\n"
-                    "          [--check-music|--check-ink|--check-control-center|--check-clock]\n", argv[0]);
+                    "          [--quick|--wifi|--ble|--screen] [[--dropdown] [--tap x y|--swipe x1 y1 x2 y2]... --screenshot output.bmp]\n"
+                    "          [--check-music|--check-ink|--check-control-center|--check-computer|--check-clock]\n", argv[0]);
     return 2;
 }

@@ -113,6 +113,12 @@ static void sample_pc(demo_t *demo)
     model->cpu[DESK_SAMPLES - 1] = 36 + 15 * lv_trigo_sin(phase * 32 % 360) / 32768 +
                                   11 * lv_trigo_sin(phase * 79 % 360) / 32768 + (phase % 9 == 0 ? 18 : 0);
     model->memory[DESK_SAMPLES - 1] = 59 + 8 * lv_trigo_sin(phase * 17 % 360) / 32768 + (phase / 4 % 3) * 4;
+    model->desktop.down = (8800 + 3300 * lv_trigo_sin(phase * 26 % 360) / 32768 +
+                           2300 * lv_trigo_sin(phase * 61 % 360) / 32768) * 1024;
+    model->desktop.up = (460 + 225 * lv_trigo_sin(phase * 42 % 360) / 32768 + (phase % 5) * 47) * 1024;
+    app_record_rates(model);
+    model->desktop.gpu = 54 + phase / 5 % 4;
+    model->desktop.fan = 1230 + (phase / 3 % 8) * 30;
     ++model->samples;
     const time_t now = demo_now(demo);
     strftime(model->sampled, sizeof(model->sampled), "%H:%M:%S", localtime(&now));
@@ -124,6 +130,8 @@ static void sync_pc(demo_t *demo)
     bool online = model->connected;
     model->connected = model->host_available && model->paired;
     model->pc_volume_available = model->connected;
+    model->desktop.valid = model->connected;
+    if (!model->connected) model->samples = model->rate_samples = 0;
     model->mouse_battery = model->connected ? 76 : BATTERY_UNKNOWN;
     model->keyboard_battery = model->connected ? 18 : BATTERY_UNKNOWN;
     if (model->connected && !online) sample_pc(demo);
@@ -200,6 +208,15 @@ void demo_action(demo_t *demo, desk_action_t action, int value)
             case DESK_TOGGLE_PC_MUTE:
                 if (model->connected) model->pc_muted = !model->pc_muted;
                 break;
+            case DESK_SET_MONITOR: model->desktop.brightness = value; break;
+            case DESK_SET_MUSIC_VOLUME: model->desktop.music = value; break;
+            case DESK_SET_BROWSER_VOLUME: model->desktop.browser = value; break;
+            case DESK_SET_GAME_VOLUME: model->desktop.game = value; break;
+            case DESK_SET_OUTPUT: model->desktop.output = value; break;
+            case DESK_RUN_SCENE:
+                strcpy(model->control_result, "OK");
+                demo->last_scene = value;
+                break;
             case DESK_SEEK:
                 if (model->connected) {
                     model->position_s = LV_CLAMP(0, value, model->duration_s);
@@ -236,6 +253,12 @@ void demo_defaults(demo_t *demo)
     model->clock_estimated = false;
     model->audio_available = true;
     model->pc_volume = 32;
+    model->desktop = (desk_desktop_t){
+        .brightness = 68, .music = 46, .browser = 72, .game = 28, .scenes = 3,
+        .output = 0, .output_count = 3,
+        .outputs = {"扬声器 (Realtek Audio)", "耳机 (USB Audio)", "显示器 (HDMI)"}
+    };
+    demo->last_scene = -1;
     model->paired = model->host_available = model->playing = true;
     model->brightness = 100;
     model->volume = 58;
@@ -266,6 +289,7 @@ void demo_start(demo_t *demo)
 
 void demo_step(demo_t *demo, uint32_t elapsed_ms)
 {
+    demo->model.control_result[0] = 0;
     if (demo->model.connected && demo->model.playing) {
         demo->playhead_ms += elapsed_ms;
         if (demo->playhead_ms >= (uint32_t)demo->model.duration_s * 1000U)

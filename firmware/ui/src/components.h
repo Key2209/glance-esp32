@@ -10,7 +10,7 @@ typedef enum {
 
 typedef enum {
     PANEL_NONE, PANEL_QUICK, PANEL_WEATHER, PANEL_WIFI, PANEL_BLUETOOTH,
-    PANEL_CITY, PANEL_SCREEN, PANEL_DROPDOWN
+    PANEL_CITY, PANEL_SCREEN, PANEL_DROPDOWN, PANEL_DESKTOP
 } panel_t;
 
 extern const lv_font_t desk_font_ui, desk_font_small, desk_font_bold, desk_font_title;
@@ -87,7 +87,13 @@ void mini_player(lv_obj_t *page);
 void music_quick_create(lv_obj_t *card);
 void music_quick_update(void);
 void pc_create(lv_obj_t *page);
+int pc_view_index(void);
+void pc_visible(bool visible);
 void pc_update(void);
+void desktop_create(lv_obj_t *body);
+void desktop_outputs(lv_event_t *event);
+void desktop_update(void);
+bool desktop_back(void);
 void settings_create(lv_obj_t *page);
 void settings_update(void);
 typedef struct {

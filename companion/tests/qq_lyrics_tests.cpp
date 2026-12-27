@@ -28,6 +28,15 @@ int main(int argc, char **argv)
     CHECK(QqLyrics::match(items, "Track", "Guest").isEmpty());
     CHECK(QqLyrics::match(items, "Track", "").isEmpty());
     CHECK(QqLyrics::match(items, "Track (Remix)", "Singer").isEmpty());
+    const QJsonArray editions{
+        QJsonObject{{"name", "Track"}, {"singer", "Singer"}, {"mid", "000000011"}, {"album", "Other"}},
+        QJsonObject{{"name", "Track"}, {"singer", "Singer"}, {"mid", "000000012"},
+                    {"album", "Wanted"}, {"interval", "245"}},
+        QJsonObject{{"name", "Track"}, {"singer", "Singer"}, {"mid", "000000013"},
+                    {"album", "Wanted"}, {"interval", 208}}
+    };
+    CHECK(QqLyrics::matches(editions, "Track", "Singer", "wanted", 209) ==
+          QStringList({"000000013", "000000011"}));
     CHECK(QqLyrics::match(items, "Track【Live】", "Singer") == "000000001");
     CHECK(QqLyrics::match(items, "Track (feat. Other)", "Singer") == "000000004");
     CHECK(QqLyrics::match(items, "Track", "Singer、Other") == "000000004");

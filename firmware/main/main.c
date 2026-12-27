@@ -19,7 +19,8 @@ static void on_action(desk_action_t action, int value, void *context)
     (void)context;
 #ifdef GLANCE_USB_DEBUG
     if (model.usb_metrics && (action == DESK_PREVIOUS || action == DESK_PLAY_PAUSE || action == DESK_NEXT ||
-        action == DESK_SET_PC_VOLUME || action == DESK_TOGGLE_PC_MUTE || action == DESK_SEEK)) {
+        action == DESK_SET_PC_VOLUME || action == DESK_TOGGLE_PC_MUTE || action == DESK_SEEK ||
+        (action >= DESK_SET_MONITOR && action <= DESK_RUN_SCENE))) {
         usb_debug_control(&model, action, value);
         desk_ui_update(&model);
         return;

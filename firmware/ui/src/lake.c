@@ -26,14 +26,12 @@ static const light_t lights[] = {
     {1440, {0x090f31, 0x354c91, 0x91c0ed, 0x070f24, 0x16274c, 0x5067a3, 0x0e1e43, 0x6686c2, 0x3f5186, 0xfff1cd}}
 };
 
-typedef struct {
+static struct {
     lv_image_dsc_t source;
     lv_obj_t *image;
     int minute, code;
     bool dim;
-} lake_t;
-
-static lake_t lakes[2];
+} lake;
 
 static inline uint32_t blend(uint32_t first, uint32_t second, unsigned amount)
 {
@@ -100,49 +98,38 @@ static void palette(uint32_t *tones, uint32_t *inks, int minute, int code)
     inks[213] = blend(tones[DEEP], 0xffb35d, 158);
 }
 
-static void render(uint16_t *output, int width, int height, int minute, int code)
+static void render(uint16_t *output, int minute, int code)
 {
     uint32_t tones[TONES], inks[214];
     palette(tones, inks, minute, code);
-    bool portrait = width != WIDTH;
-    int crop = portrait ? 648 : 0;
-    int extra = height - HEIGHT;
     int daylight = 360 - LV_ABS(minute - 720);
     int stars = LV_CLAMP(0, (-daylight - 20) * 4, 256);
     bool moon = daylight < -30;
     int altitude = LV_MIN(360, LV_ABS(daylight));
     int sun_x = moon ? 736 : 664 + LV_CLAMP(0, minute - 360, 720) / 7;
-    if (portrait) sun_x += 28;
-    int sun_y = extra + 162 - (altitude * (720 - altitude) * 102 / 129600);
+    int sun_y = 162 - (altitude * (720 - altitude) * 102 / 129600);
     int radius = moon ? 22 : 33 - altitude / 38;
     int visibility = desk.local_minute < 0 ? 0 : LV_CLAMP(0, moon ? (-daylight - 37) * 6 : (daylight + 20) * 11, 256);
     visibility = code >= 3 ? 0 : code == 2 ? visibility * 2 / 3 : visibility;
     int cloud_start = code < 0 ? 50 : code == 0 ? 56 : code == 1 ? 46 : code == 2 ? 32 : 16;
     uint32_t shadow = blend(tones[WOODS], 0x031329, code >= 2 ? 170 : 44);
     uint32_t random = 121;
-    for (int row = 0; row < height; ++row) {
-        int local = row - extra;
-        int sky_row = row * SHORE / (extra + SHORE);
-        int depth = local - SHORE;
-        uint32_t sky = blend(tones[TOP], tones[HAZE], LV_MIN(256, sky_row * 256 / SHORE));
+    for (int row = 0; row < HEIGHT; ++row) {
+        int depth = row - SHORE;
+        uint32_t sky = blend(tones[TOP], tones[HAZE], LV_MIN(256, row * 256 / SHORE));
         int vertical = row - sun_y;
         int ripple = lv_trigo_sin(row * 79 % 360) * (4 + LV_MAX(0, depth) / 9) / 32768;
         int glint = 100 + lv_trigo_sin(row * 137 % 360) * 80 / 32768;
-        for (int column = 0; column < width; ++column) {
-            int source_x = column + crop;
-            int horizontal = source_x - sun_x;
-            int material = desk_lake[LV_MAX(0, local) * WIDTH + source_x];
+        for (int column = 0; column < WIDTH; ++column) {
+            int horizontal = column - sun_x;
+            int material = desk_lake[row * WIDTH + column];
             random = random * 1664525u + 1013904223u;
             uint32_t pixel;
             if (material < SKY) {
-                if (portrait) {
-                    int cloud_row = row * 90 / (extra + SHORE);
-                    material = desk_lake[cloud_row * WIDTH + source_x];
-                }
                 int distance = horizontal * horizontal + vertical * vertical;
                 int halo = 256 * 4800 / (4800 + distance);
                 pixel = blend(sky, tones[GLOW], halo * visibility / (moon ? 510 : 256));
-                if ((random >> 22) < 4 && code < 3 && sky_row < 150)
+                if ((random >> 22) < 4 && code < 3 && row < 150)
                     pixel = blend(pixel, 0xfff8e8, stars * (70 + (int)((random >> 8) & 127)) / 256);
                 int edge = radius * radius - distance;
                 if (moon) edge = LV_MIN(edge, (horizontal - 10) * (horizontal - 10) +
@@ -163,42 +150,37 @@ static void render(uint16_t *output, int width, int height, int minute, int code
                     }
                 }
             }
-            int shade = portrait ? LV_CLAMP(0, (359 - row) * 3 / 4, 128) :
-                                   LV_CLAMP(0, (612 - column) * 3 / 4, 120);
+            int shade = LV_CLAMP(0, (612 - column) * 3 / 4, 120);
             if (shade) pixel = blend(pixel, shadow, shade);
             *output++ = pack(pixel, random >> 29);
         }
     }
 }
 
-void lake_create(lv_obj_t *parent, bool portrait)
+void lake_create(lv_obj_t *parent)
 {
-    lake_t *lake = &lakes[portrait];
-    int width = portrait ? 304 : WIDTH;
-    int height = portrait ? 568 : HEIGHT;
     lv_obj_set_style_bg_color(parent, lv_color_hex(0x243752), 0);
-    if (!lake->source.data) {
-        lake->source = (lv_image_dsc_t){
+    if (!lake.source.data) {
+        lake.source = (lv_image_dsc_t){
             .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565,
-                       .w = width, .h = height, .stride = width * 2},
-            .data_size = width * height * 2, .data = lv_malloc(width * height * 2)
+                       .w = WIDTH, .h = HEIGHT, .stride = WIDTH * 2},
+            .data_size = WIDTH * HEIGHT * 2, .data = lv_malloc(WIDTH * HEIGHT * 2)
         };
-        lake->minute = -1;
+        lake.minute = -1;
     }
-    lake->image = lake->source.data ? image(parent, 0, 0, &lake->source) : NULL;
+    lake.image = lake.source.data ? image(parent, 0, 0, &lake.source) : NULL;
 }
 
-void lake_update(bool portrait)
+void lake_update(void)
 {
-    lake_t *lake = &lakes[portrait];
-    if (!lake->image) return;
-    int minute = solar_time();
+    if (!lake.image) return;
+    int solar = solar_time();
+    int minute = desk.local_minute < 0 ? (desk.night ? -2 : -3) : solar;
     int code = desk.weather == DESK_NO_WEATHER ? -1 : desk.weather_code;
-    if (desk.local_minute < 0) minute = desk.night ? -2 : -3;
-    if (minute == lake->minute && code == lake->code && desk.night == lake->dim) return;
-    lake->minute = minute;
-    lake->code = code;
-    lake->dim = desk.night;
-    render((uint16_t *)lake->source.data, lake->source.header.w, lake->source.header.h, solar_time(), code);
-    lv_obj_invalidate(lake->image);
+    if (minute == lake.minute && code == lake.code && desk.night == lake.dim) return;
+    lake.minute = minute;
+    lake.code = code;
+    lake.dim = desk.night;
+    render((uint16_t *)lake.source.data, solar, code);
+    lv_obj_invalidate(lake.image);
 }

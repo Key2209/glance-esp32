@@ -87,9 +87,13 @@ void printDiagnostics(const glance::UsbMonitor &monitor)
     state.insert("monitorConnected", monitor.monitorConnected());
     state.insert("lyricStatus", monitor.lyricStatus());
     state.insert("lyricWritten", monitor.property("lyricWritten").toBool());
-    for (const auto *name : {"status", "confirmed", "latency", "position", "duration", "playing",
+    for (const auto *name : {"down", "up", "gpu", "fan", "brightness", "output", "browser", "game", "music"})
+        state.insert(QString::fromLatin1(name), QJsonValue::fromVariant(monitor.desktop()->property(name)));
+    state.insert("outputs", int(monitor.desktop()->outputs().size()));
+    for (const auto *name : {"status", "confirmed", "latency", "position", "positionMs", "duration", "playing",
+                             "lyricStartMs", "lyricEndMs",
                              "volume", "muted", "canSeek", "systemConfirmed", "systemMedia",
-                             "mouseBattery", "keyboardBattery", "batteryConfirmed",
+                             "mouseBattery", "keyboardBattery", "batteryConfirmed", "desktopConfirmed",
                              "inkConfirmed", "inkBytes",
                              "audioPulses", "lyricPulses",
                              "hasCover", "coversConfirmed", "canToggle", "canPrevious", "canNext",

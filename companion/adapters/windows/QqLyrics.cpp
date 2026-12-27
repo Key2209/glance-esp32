@@ -79,10 +79,13 @@ void QqLyrics::reset()
     transient_ = false;
 }
 
-QStringList QqLyrics::matches(const QJsonArray &items, const QString &title, const QString &artist)
+QStringList QqLyrics::matches(const QJsonArray &items, const QString &title, const QString &artist,
+                              const QString &album, int duration)
 {
     const auto wanted = LyricIdentity::from(title, artist);
     if (wanted.title.isEmpty() || wanted.singers.isEmpty()) return {};
+    const auto record = normalized(album);
+    QStringList sameAlbum;
     QStringList exact, alternatives, aliases;
     for (const auto &entry : items) {
         const auto song = entry.toObject();
@@ -90,15 +93,23 @@ QStringList QqLyrics::matches(const QJsonArray &items, const QString &title, con
         const auto name = unescape(song["name"].toString());
         const auto singer = unescape(song["singer"].toString());
         if (!identifier(mid) || name.size() > 512 || singer.size() > 512) continue;
+        const auto seconds = song["interval"].toVariant().toInt();
+        if (duration > 0 && seconds > 0 && qAbs(duration - seconds) > 2) continue;
         const auto candidate = LyricIdentity::from(name, singer);
         if (!(candidate == wanted)) {
             if (sameDuet(wanted, candidate)) aliases.append(mid);
             continue;
         }
-        if (normalized(name) == normalized(title) && normalized(singer) == normalized(artist))
+        auto albumName = song["album"].toString();
+        if (albumName.isEmpty()) albumName = song["album"].toObject()["name"].toString();
+        if (albumName.isEmpty()) albumName = song["albumname"].toString();
+        if (!record.isEmpty() && normalized(unescape(albumName)) == record)
+            sameAlbum.append(mid);
+        else if (normalized(name) == normalized(title) && normalized(singer) == normalized(artist))
             exact.append(mid);
         else alternatives.append(mid);
     }
+    exact = sameAlbum + exact;
     exact.append(alternatives);
     exact.append(aliases);
     exact.removeDuplicates();
@@ -269,7 +280,7 @@ void QqLyrics::finish()
     }
     if (kind_ == Request::Search) {
         const auto items = result["data"].toObject()["song"].toObject()["itemlist"].toArray();
-        for (const auto &mid : matches(items, title_, artist_))
+        for (const auto &mid : matches(items, title_, artist_, album_, duration_))
             if (!tried_.contains(mid)) pending_.append(mid);
         return advance();
     }

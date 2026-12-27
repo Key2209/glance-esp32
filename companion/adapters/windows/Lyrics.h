@@ -37,6 +37,7 @@ public:
                              const QString &rootOverride = {});
     static LyricLine localAt(const QString &title, const QString &artist, int positionMs, const QString &root,
                              int durationMs = 0);
+    static LyricTimeline localTimeline(const QString &title, const QString &artist, const QString &root);
     static LyricTimeline timeline(const QString &text);
     static LyricLine at(const LyricTimeline &lines, int positionMs, const QString &source, int durationMs = 0);
     static LyricLine timedText(const QString &text, int positionMs);

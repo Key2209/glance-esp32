@@ -19,6 +19,16 @@ void app_init(desk_model_t *model)
     app_clock(model, 0);
 }
 
+void app_record_rates(desk_model_t *model)
+{
+    for (int direction = 0; direction < 2; ++direction) {
+        int64_t *rates = model->rates[direction];
+        memmove(rates, rates + 1, (DESK_SAMPLES - 1) * sizeof(*rates));
+        rates[DESK_SAMPLES - 1] = direction ? model->desktop.up : model->desktop.down;
+    }
+    ++model->rate_samples;
+}
+
 bool app_local_action(desk_model_t *model, desk_action_t action, int value)
 {
     switch (action) {

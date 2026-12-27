@@ -32,8 +32,21 @@ typedef enum {
     DESK_SEEK,
     DESK_FORGET_WIFI,
     DESK_REFRESH_WEATHER,
-    DESK_TEST_SOUND
+    DESK_TEST_SOUND,
+    DESK_SET_MONITOR,
+    DESK_SET_MUSIC_VOLUME,
+    DESK_SET_BROWSER_VOLUME,
+    DESK_SET_GAME_VOLUME,
+    DESK_SET_OUTPUT,
+    DESK_RUN_SCENE
 } desk_action_t;
+
+typedef struct {
+    bool valid;
+    int64_t down, up;
+    int gpu, fan, brightness, music, browser, game, output, output_count, scenes;
+    char outputs[8][64];
+} desk_desktop_t;
 
 typedef enum { DESK_CLEAR, DESK_RAIN, DESK_NO_WEATHER, DESK_WEATHER_COUNT } desk_weather_t;
 
@@ -59,6 +72,9 @@ typedef struct {
     bool clock_estimated, weather_cached, audio_available, wifi_saved;
     char location[96], weather_summary[48], saved_ssid[33];
     int pc_volume;
+    desk_desktop_t desktop;
+    int64_t rates[2][DESK_SAMPLES];
+    unsigned rate_samples;
     uint8_t mouse_battery, keyboard_battery;
     bool pc_muted, pc_volume_available;
     int temperature_c;
@@ -101,5 +117,6 @@ static inline bool desk_media_allows(const desk_model_t *model, unsigned flag)
 }
 
 void app_init(desk_model_t *model);
+void app_record_rates(desk_model_t *model);
 bool app_local_action(desk_model_t *model, desk_action_t action, int value);
 void app_clock(desk_model_t *model, time_t now);

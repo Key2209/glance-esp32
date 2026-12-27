@@ -69,6 +69,10 @@ if(WIN32)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Concurrent SerialPort Widgets Network)
     add_library(glance_windows STATIC
         app/UsbMonitor.h app/UsbMonitor.cpp app/MediaKey.h
+        app/DesktopControls.h app/DesktopControls.cpp
+        adapters/windows/DesktopAudio.h adapters/windows/DesktopAudio.cpp
+        adapters/windows/DesktopSensors.h adapters/windows/DesktopSensors.cpp
+        adapters/windows/DisplayBrightness.h adapters/windows/DisplayBrightness.cpp
         adapters/windows/Usage.h adapters/windows/Usage.cpp
         adapters/windows/QqMusic.h adapters/windows/QqMusic.cpp
         adapters/windows/Smtc.h adapters/windows/Smtc.cpp
@@ -88,7 +92,7 @@ if(WIN32)
     target_link_libraries(glance_windows
         PUBLIC glance_core Qt${QT_VERSION_MAJOR}::Gui
                Qt${QT_VERSION_MAJOR}::Concurrent Qt${QT_VERSION_MAJOR}::SerialPort Qt${QT_VERSION_MAJOR}::Network
-        PRIVATE Qt${QT_VERSION_MAJOR}::Widgets ole32 oleaut32 user32 gdi32 uuid hid setupapi
+        PRIVATE Qt${QT_VERSION_MAJOR}::Widgets ole32 oleaut32 user32 gdi32 uuid hid setupapi iphlpapi wbemuuid dxva2
     )
     target_link_libraries(GlanceCompanion PRIVATE glance_windows Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network)
 
@@ -127,6 +131,14 @@ if(WIN32)
         glance_windows Qt${QT_VERSION_MAJOR}::Quick Qt${QT_VERSION_MAJOR}::QuickControls2)
 
     if(GLANCE_BUILD_TESTS)
+        add_executable(glance_computer_page_tests tests/computer_page_tests.cpp
+            adapters/Appearance.cpp adapters/Appearance.h ui/ui.qrc)
+        set_target_properties(glance_computer_page_tests PROPERTIES AUTOMOC ON AUTORCC ON)
+        target_link_libraries(glance_computer_page_tests PRIVATE glance_windows Qt${QT_VERSION_MAJOR}::Widgets
+            Qt${QT_VERSION_MAJOR}::Quick Qt${QT_VERSION_MAJOR}::QuickControls2)
+        add_test(NAME glance_computer_page_tests COMMAND glance_computer_page_tests)
+        set_tests_properties(glance_computer_page_tests PROPERTIES TIMEOUT 20
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
         add_executable(glance_window_restore_tests tests/window_restore_tests.cpp)
         target_include_directories(glance_window_restore_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
         target_link_libraries(glance_window_restore_tests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets user32)
@@ -158,6 +170,11 @@ if(WIN32)
         target_link_libraries(glance_ink_mask_tests PRIVATE glance_windows)
         add_test(NAME glance_ink_mask_tests COMMAND glance_ink_mask_tests)
         set_tests_properties(glance_ink_mask_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+        foreach(feature desktop_audio desktop_sensors display_brightness desktop_controls)
+            add_executable(glance_${feature}_tests tests/${feature}_tests.cpp)
+            target_link_libraries(glance_${feature}_tests PRIVATE glance_windows)
+            add_test(NAME glance_${feature}_tests COMMAND glance_${feature}_tests)
+        endforeach()
         foreach(device peripheral razer keyboard)
             add_executable(glance_${device}_battery_tests tests/${device}_battery_tests.cpp)
             target_link_libraries(glance_${device}_battery_tests PRIVATE glance_windows)

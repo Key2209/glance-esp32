@@ -1,6 +1,7 @@
 #pragma once
 
 #include "adapters/windows/Usage.h"
+#include "DesktopControls.h"
 #include "adapters/windows/Smtc.h"
 #include "adapters/windows/Lyrics.h"
 #include "adapters/windows/QqLyrics.h"
@@ -24,6 +25,10 @@ namespace glance {
 struct MediaSample {
     NowPlaying media;
     LyricLine line;
+    LyricTimeline localLines;
+    void selectLocalLine(int elapsedMs);
+    int nextDelay() const;
+    void compensateAck(int elapsedMs);
     void prepareLyric();
     QByteArray syncFrame(const QByteArray &prefix) const;
 };
@@ -89,6 +94,8 @@ class UsbMonitor final : public QObject {
     Q_PROPERTY(int volume READ volume NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
     Q_PROPERTY(int systemConfirmed MEMBER systemConfirmed_ NOTIFY changed)
+    Q_PROPERTY(glance::DesktopControls *desktop READ desktop CONSTANT)
+    Q_PROPERTY(int desktopConfirmed MEMBER desktopConfirmed_ NOTIFY changed)
     Q_PROPERTY(int mouseBattery READ mouseBattery NOTIFY batteriesChanged)
     Q_PROPERTY(int keyboardBattery READ keyboardBattery NOTIFY batteriesChanged)
     Q_PROPERTY(QString mouseBatteryName READ mouseBatteryName NOTIFY batteriesChanged)
@@ -108,6 +115,8 @@ public:
     explicit UsbMonitor(QString host);
     ~UsbMonitor() override;
     QString host() const;
+    DesktopControls *desktop() { return &desktop_; }
+    const DesktopControls *desktop() const { return &desktop_; }
     QString connectionText() const;
     bool running() const { return timer_.isActive(); }
     bool bound() const { return !host_.isEmpty() || !binding_.isEmpty(); }
@@ -263,6 +272,10 @@ private:
     QByteArray captureTag_, commandTag_;
     QMap<int, QByteArray> results_;
     int systemConfirmed_ = 0;
+    DesktopControls desktop_;
+    QByteArray expectedDesktop_;
+    int desktopConfirmed_ = 0;
+    bool desktopCommand_ = false;
     bool audioCommand_ = false, seeking_ = false, discardCapture_ = false;
     int queuedSeek_ = -1, queuedSeekId_ = 0;
     int captureSequence_ = 0, commandId_ = 0, lastKey_ = 0, controlConfirmed_ = 0;

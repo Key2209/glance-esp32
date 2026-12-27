@@ -58,6 +58,7 @@ void panel_push(panel_t kind)
 
 void panel_back(void)
 {
+    if (panel.kind == PANEL_DESKTOP && desktop_back()) return;
     if ((panel.kind == PANEL_WIFI || panel.kind == PANEL_BLUETOOTH) && wireless_back()) return;
     panel_t parent = panel.parent;
     if (parent == PANEL_NONE) panel_close();
@@ -220,6 +221,7 @@ static void weather_update(void)
 void panel_update(void)
 {
     switch (panel.kind) {
+        case PANEL_DESKTOP: desktop_update(); break;
         case PANEL_SCREEN: screen_update(); break;
         case PANEL_QUICK: quick_update(); break;
         case PANEL_DROPDOWN: dropdown_update(); break;
@@ -239,11 +241,15 @@ void panel_open(panel_t kind)
 static void show_panel(panel_t kind, panel_t parent)
 {
     if (desk_ui_modal() || kind == PANEL_NONE) return;
-    static const char *const titles[] = {"", "控制中心", "天气详情", "Wi-Fi", "蓝牙", "天气城市", "扩展屏幕"};
+    static const char *const titles[] = {"", "控制中心", "天气详情", "Wi-Fi", "蓝牙", "天气城市", "扩展屏幕", "", "电脑控制"};
     bool wireless = kind == PANEL_WIFI || kind == PANEL_BLUETOOTH;
     bool quick = kind == PANEL_QUICK;
     int width = wireless ? 760 : quick ? 688 : kind == PANEL_CITY || kind == PANEL_SCREEN ? 600 : 540;
     int height = wireless ? 528 : quick ? 568 : kind == PANEL_CITY ? 478 : kind == PANEL_SCREEN ? 390 : 360;
+    if (kind == PANEL_DESKTOP) {
+        width = 720;
+        height = 536;
+    }
     panel.kind = kind;
     panel.parent = parent;
     panel.shade = box(lv_screen_active(), 0, 0, DESK_WIDTH, DESK_HEIGHT, quick ? PAPER : CLEAR, 0);
@@ -274,6 +280,7 @@ static void show_panel(panel_t kind, panel_t parent)
                              quick ? CARD : SOFT, INK, dismiss, 0);
     icon(close, 27, 27, ICO_X, INK);
     if (quick) quick_create(panel.body);
+    else if (kind == PANEL_DESKTOP) desktop_create(panel.body);
     else if (kind == PANEL_SCREEN) screen_create();
     else if (wireless) wireless_create(panel.body, kind == PANEL_WIFI ? RADIO_WIFI : RADIO_BLE);
     else if (kind == PANEL_CITY) choices_create();

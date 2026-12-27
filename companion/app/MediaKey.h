@@ -21,10 +21,12 @@ struct MediaKey {
         if (request < 1 || request > 999999999 || QByteArray::number(request) != parts[3]) return {};
         const auto &verb = parts[4];
         int value = -1;
-        if (verb == "VOL" || verb == "MUTE" || verb == "SEEK") {
+        if (verb == "VOL" || verb == "MUTE" || verb == "SEEK" || verb == "BRIGHT" ||
+            verb == "MUSICVOL" || verb == "WEBVOL" || verb == "GAMEVOL" || verb == "OUTPUT" || verb == "SCENE") {
             if (parts.size() != 6) return {};
             value = parts[5].toInt();
-            const int maximum = verb == "VOL" ? 100 : verb == "MUTE" ? 1 : 86400;
+            const int maximum = verb == "SEEK" ? 86400 : verb == "OUTPUT" ? 7 :
+                                verb == "MUTE" || verb == "SCENE" ? 1 : 100;
             if (value < 0 || value > maximum || QByteArray::number(value) != parts[5]) return {};
         } else if (parts.size() != 5 ||
                    (verb != "TOGGLE" && verb != "PREV" && verb != "NEXT" && verb != "STOP")) {

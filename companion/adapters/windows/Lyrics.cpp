@@ -242,9 +242,15 @@ LyricLine Lyrics::current(const QString &title, const QString &artist, int posit
 LyricLine Lyrics::localAt(const QString &title, const QString &artist, int positionMs,
                           const QString &rootOverride, int durationMs)
 {
+    if (positionMs < 0) return {};
+    return at(localTimeline(title, artist, rootOverride), positionMs, QStringLiteral("本地 LRC"), durationMs);
+}
+
+LyricTimeline Lyrics::localTimeline(const QString &title, const QString &artist, const QString &rootOverride)
+{
     const auto song = normalized(title);
     const auto singer = normalized(artist);
-    if (positionMs < 0 || song.isEmpty() || singer.isEmpty()) return {};
+    if (song.isEmpty() || singer.isEmpty()) return {};
     const auto root = rootOverride.isEmpty()
         ? qEnvironmentVariable("GLANCE_LYRICS_DIR", QStandardPaths::writableLocation(QStandardPaths::MusicLocation))
         : rootOverride;
@@ -264,7 +270,7 @@ LyricLine Lyrics::localAt(const QString &title, const QString &artist, int posit
         if (current.lastModified() != cache.file.lastModified() || current.size() != cache.file.size())
             cache.find();
     }
-    return at(cache.lines, positionMs, QStringLiteral("本地 LRC"), durationMs);
+    return cache.lines;
 }
 
 LyricTimeline Lyrics::timeline(const QString &text)

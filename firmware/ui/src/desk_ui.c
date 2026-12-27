@@ -78,6 +78,7 @@ void desk_ui_show(desk_page_t page)
         lv_obj_set_flag(shell.pages[index], LV_OBJ_FLAG_HIDDEN, index != (int)page);
     }
     paint_nav();
+    pc_visible(page == DESK_COMPUTER);
     if (page == DESK_HOME && desk.clock[0]) home_update();
     if (page == DESK_MUSIC) music_open();
     else if (desk.motion) {

@@ -2,7 +2,13 @@
 #include "src/misc/lv_text_private.h"
 #include <string.h>
 
-enum { TEXT_FEATHER = 6 };
+enum {
+    TEXT_FEATHER = 6,
+    SYNC_JITTER_MS = 32,
+    SYNC_SEEK_MS = 500,
+    SYNC_WINDOW_MS = 1000,
+    SYNC_MAX_CORRECTION_MS = 120
+};
 
 static struct {
     lv_obj_t *frame, *base, *next;
@@ -17,29 +23,32 @@ static struct {
 static struct {
     uint32_t sequence, sampled, start, base;
     int32_t correction;
-    bool playing;
+    bool playing, resuming;
 } clock_state;
 
 uint32_t lyric_position(void)
 {
     const uint32_t age = lv_tick_elaps(clock_state.sampled);
     if (!clock_state.playing) return clock_state.base;
-    const int32_t drift = clock_state.correction * (int32_t)LV_MIN(age, 320U) / 320;
+    const int32_t drift = clock_state.correction * (int32_t)LV_MIN(age, SYNC_WINDOW_MS) / SYNC_WINDOW_MS;
     return clock_state.base + LV_MIN(age, 1700U) + drift;
 }
 
 static void sample_clock(void)
 {
     const desk_music_sync_t *sync = &desk.sync;
-    bool playing = desk.playing && desk.connected;
-    if (sync->sequence == clock_state.sequence && clock_state.playing == playing &&
-        clock_state.start == sync->start_ms) return;
-    uint32_t prior = lyric_position();
-    int32_t drift = (int32_t)sync->position_ms - (int32_t)prior;
-    bool smooth = playing && clock_state.playing && clock_state.sequence && sync->sequence &&
-                  sync->start_ms == clock_state.start && LV_ABS(drift) <= 180;
-    clock_state.base = smooth || (sync->sequence == clock_state.sequence && !playing) ? prior : sync->position_ms;
-    clock_state.correction = smooth ? drift : 0;
+    const bool playing = desk.playing && desk.connected;
+    const bool same_line = clock_state.start == sync->start_ms;
+    const bool same_sample = same_line && sync->sequence == clock_state.sequence;
+    if (same_sample && clock_state.playing == playing) return;
+    const uint32_t prior = lyric_position();
+    const int32_t drift = (int32_t)sync->position_ms - (int32_t)prior;
+    const bool smooth = same_line && playing && clock_state.playing && !clock_state.resuming &&
+                        clock_state.sequence && sync->sequence && LV_ABS(drift) < SYNC_SEEK_MS;
+    clock_state.base = same_sample || smooth ? prior : sync->position_ms;
+    clock_state.correction = smooth && LV_ABS(drift) > SYNC_JITTER_MS ?
+        LV_CLAMP(-SYNC_MAX_CORRECTION_MS, drift, SYNC_MAX_CORRECTION_MS) : 0;
+    clock_state.resuming = same_sample && playing;
     clock_state.sampled = lv_tick_get();
     clock_state.sequence = sync->sequence;
     clock_state.start = sync->start_ms;

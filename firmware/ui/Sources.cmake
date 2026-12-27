@@ -1,6 +1,6 @@
 include("${CMAKE_CURRENT_LIST_DIR}/EmbedArt.cmake")
 embed_art(ui_sources "${CMAKE_CURRENT_LIST_DIR}/assets")
-foreach(source IN ITEMS desk_ui components lake home_view music_view music_lyrics ink_stage pc_view settings panels control_center wireless)
+foreach(source IN ITEMS desk_ui components lake home_view music_view music_lyrics ink_stage pc_view desktop_controls settings panels control_center wireless)
     list(APPEND ui_sources "${CMAKE_CURRENT_LIST_DIR}/src/${source}.c")
 endforeach()
 foreach(font IN ITEMS ui small title bold meter icons)

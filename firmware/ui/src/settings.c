@@ -11,11 +11,44 @@ static struct {
     lv_obj_t *wifi, *bt, *format, *motion, *night, *network, *audio, *host, *connection, *sound_test;
     lv_obj_t *city, *weather, *time, *framework;
     level_t brightness, volume, pc_volume;
-    uint32_t volume_sent_at;
-    int volume_target;
     int section;
     bool dark;
 } settings;
+
+typedef struct {
+    uint32_t sent_at;
+    int target;
+    bool pending;
+} adjustment_t;
+
+static adjustment_t *adjustment(desk_action_t action)
+{
+    static adjustment_t computer, monitor, music, browser, game;
+    switch (action) {
+        case DESK_SET_PC_VOLUME: return &computer;
+        case DESK_SET_MONITOR: return &monitor;
+        case DESK_SET_MUSIC_VOLUME: return &music;
+        case DESK_SET_BROWSER_VOLUME: return &browser;
+        case DESK_SET_GAME_VOLUME: return &game;
+        default: return NULL;
+    }
+}
+
+static int level_read(desk_action_t action)
+{
+    if (action == DESK_SET_BRIGHTNESS) return desk.brightness;
+    if (action == DESK_SET_VOLUME) return desk.audio_available ? desk.volume : -1;
+    if (!desk.connected) return -1;
+    if (action == DESK_SET_PC_VOLUME) return desk.pc_volume_available ? desk.pc_volume : -1;
+    if (!desk.desktop.valid) return -1;
+    switch (action) {
+        case DESK_SET_MONITOR: return desk.desktop.brightness;
+        case DESK_SET_MUSIC_VOLUME: return desk.desktop.music;
+        case DESK_SET_BROWSER_VOLUME: return desk.desktop.browser;
+        case DESK_SET_GAME_VOLUME: return desk.desktop.game;
+        default: return -1;
+    }
+}
 
 static void level_caption(level_t *level, int value)
 {
@@ -29,7 +62,7 @@ static void level_changed(lv_event_t *event)
     level_t *level = lv_event_get_user_data(event);
     int value = lv_slider_get_value(level->track);
     level_caption(level, value);
-    if (level->action != DESK_SET_PC_VOLUME)
+    if (!adjustment(level->action))
         send_action(level->action, value);
 }
 
@@ -37,10 +70,11 @@ static void level_released(lv_event_t *event)
 {
     level_t *level = lv_event_get_user_data(event);
     int value = lv_slider_get_value(level->track);
-    if (lv_event_get_code(event) == LV_EVENT_RELEASED && desk.connected && desk.pc_volume_available &&
-        value != (settings.volume_target >= 0 ? settings.volume_target : (int)desk.pc_volume)) {
-        settings.volume_target = value;
-        settings.volume_sent_at = lv_tick_get();
+    adjustment_t *request = adjustment(level->action);
+    int current = level_read(level->action);
+    if (lv_event_get_code(event) == LV_EVENT_RELEASED && current >= 0 && current <= 100 &&
+        value != (request->pending ? request->target : current)) {
+        *request = (adjustment_t){.target = value, .sent_at = lv_tick_get(), .pending = true};
         send_action(level->action, value);
     }
     level_update(level);
@@ -50,13 +84,22 @@ static void make_level(level_t *level, lv_obj_t *parent, int left, int middle, i
                        desk_action_t action, bool compact)
 {
     level->action = action;
-    bool volume = action != DESK_SET_BRIGHTNESS;
+    bool volume = action == DESK_SET_VOLUME || action == DESK_SET_PC_VOLUME;
     bool pc = action == DESK_SET_PC_VOLUME;
+    const char *title = pc ? "电脑音量" : volume ? "本机音量" : "屏幕亮度";
+    const char *glyph = volume ? ICO_VOLUME_2 : ICO_SUN;
+    switch (action) {
+        case DESK_SET_MONITOR: title = "外接亮度"; glyph = ICO_MONITOR; break;
+        case DESK_SET_MUSIC_VOLUME: title = "QQ 音乐"; glyph = ICO_MUSIC_2; break;
+        case DESK_SET_BROWSER_VOLUME: title = "浏览器"; glyph = ICO_LAYERS; break;
+        case DESK_SET_GAME_VOLUME: title = "游戏"; glyph = ICO_AUDIO_LINES; break;
+        default: break;
+    }
     lv_obj_t *symbol = box(parent, left, middle - 26, 52, 52, CLEAR, 0);
-    level->icon = icon(symbol, 26, 26, volume ? ICO_VOLUME_2 : ICO_SUN, SEA);
+    level->icon = icon(symbol, 26, 26, glyph, SEA);
     if (volume) tap(symbol, send_click, pc ? DESK_TOGGLE_PC_MUTE : DESK_TOGGLE_MUTE);
     if (!compact)
-        label(parent, left + 59, middle, 104, pc ? "电脑音量" : volume ? "本机音量" : "屏幕亮度", &desk_font_ui, INK);
+        label(parent, left + 59, middle, 104, title, &desk_font_ui, INK);
     level->value = label(parent, left + width - 73, middle, 79, "", &desk_font_small, MUTED);
     lv_obj_set_style_text_align(level->value, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_t *slider = lv_slider_create(parent);
@@ -67,7 +110,7 @@ static void make_level(level_t *level, lv_obj_t *parent, int left, int middle, i
     lv_obj_set_size(slider, width - inset - 84, 10);
     lv_obj_set_ext_click_area(slider, 24);
     lv_obj_add_flag(slider, LV_OBJ_FLAG_PRESS_LOCK);
-    lv_slider_set_range(slider, volume ? 0 : 15, 100);
+    lv_slider_set_range(slider, action == DESK_SET_BRIGHTNESS ? 15 : 0, 100);
     const lv_part_t parts[] = {LV_PART_MAIN, LV_PART_INDICATOR, LV_PART_KNOB};
     for (int index = 0; index < 3; ++index) {
         lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, parts[index]);
@@ -79,7 +122,7 @@ static void make_level(level_t *level, lv_obj_t *parent, int left, int middle, i
     lv_obj_set_style_border_color(slider, lv_color_hex(0xc6ccd6), LV_PART_KNOB);
     lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_KNOB);
     lv_obj_add_event_cb(slider, level_changed, LV_EVENT_VALUE_CHANGED, level);
-    if (pc) {
+    if (adjustment(action)) {
         lv_obj_add_event_cb(slider, level_released, LV_EVENT_RELEASED, level);
         lv_obj_add_event_cb(slider, level_released, LV_EVENT_PRESS_LOST, level);
     }
@@ -98,26 +141,27 @@ void compact_level_create(level_t *level, lv_obj_t *parent, int middle, desk_act
 
 void level_update(level_t *level)
 {
-    bool volume = level->action != DESK_SET_BRIGHTNESS;
     bool pc = level->action == DESK_SET_PC_VOLUME;
-    bool unavailable = pc ? !desk.connected || !desk.pc_volume_available : volume && !desk.audio_available;
+    bool volume = pc || level->action == DESK_SET_VOLUME;
     bool muted = pc ? desk.pc_muted : volume && desk.muted;
-    int value = pc ? desk.pc_volume : volume ? desk.volume : desk.brightness;
-    if (pc && settings.volume_target >= 0) {
+    int value = level_read(level->action);
+    bool unavailable = value < 0 || value > 100;
+    adjustment_t *request = adjustment(level->action);
+    if (request && request->pending) {
         bool failed = !desk.control_pending && desk.control_result[0] && strcmp(desk.control_result, "OK");
-        if (unavailable || failed || lv_tick_elaps(settings.volume_sent_at) > 4800 ||
-            (!desk.control_pending && value == settings.volume_target)) {
-            settings.volume_target = -1;
+        if (unavailable || failed || lv_tick_elaps(request->sent_at) > 4800 ||
+            (!desk.control_pending && value == request->target)) {
+            request->pending = false;
         } else {
-            value = settings.volume_target;
+            value = request->target;
         }
     }
     lv_obj_set_state(level->track, LV_STATE_DISABLED, unavailable);
     if (volume) {
         lv_obj_set_state(lv_obj_get_parent(level->icon), LV_STATE_DISABLED, unavailable || (pc && desk.control_pending));
         text(level->icon, !unavailable && !muted && value ? ICO_VOLUME_2 : ICO_VOLUME_X);
-        foreground(level->icon, unavailable ? MUTED : muted ? ORANGE : SEA);
     }
+    foreground(level->icon, unavailable ? MUTED : muted ? ORANGE : SEA);
     lv_color_t shade = color(unavailable || muted ? SWITCH_OFF : SEA);
     if (!lv_color_eq(lv_obj_get_style_bg_color(level->track, LV_PART_INDICATOR), shade) ||
         !lv_color_eq(lv_obj_get_style_bg_color(level->track, LV_PART_MAIN), color(LINE))) {
@@ -126,7 +170,7 @@ void level_update(level_t *level)
     }
     if (!unavailable && lv_slider_is_dragged(level->track)) return;
     lv_slider_set_value(level->track, unavailable ? 0 : value, LV_ANIM_OFF);
-    if (unavailable) text(level->value, pc && !desk.connected ? "离线" : "不可用");
+    if (unavailable) text(level->value, request && !desk.connected ? "离线" : "不可用");
     else if (muted) text(level->value, "静音");
     else level_caption(level, value);
 }
@@ -258,7 +302,6 @@ static void time_rows(lv_obj_t *page)
 void settings_create(lv_obj_t *parent)
 {
     settings.section = -1;
-    settings.volume_target = -1;
     lv_obj_t *menu = box(parent, 0, 0, 296, 438, CARD, 24);
     label(menu, 33, 40, 211, "系统设置", &desk_font_ui, INK);
     box(menu, 31, 74, 234, 1, LINE, 0);

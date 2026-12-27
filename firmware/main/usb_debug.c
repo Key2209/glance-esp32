@@ -47,6 +47,8 @@ static unsigned sys_sequence;
 static int64_t sys_us;
 static unsigned battery_sequence;
 static int64_t battery_us;
+static unsigned desktop_sequence;
+static int64_t desktop_us;
 static bool queued;
 static int queued_value;
 static desk_action_t queued_action;
@@ -142,8 +144,12 @@ void usb_debug_control(desk_model_t *model, desk_action_t action, int value)
         (action == DESK_PLAY_PAUSE && !desk_media_allows(model, MEDIA_TOGGLE)) ||
         (action == DESK_NEXT && !desk_media_allows(model, MEDIA_NEXT)) ||
         (action == DESK_SEEK && !desk_media_allows(model, MEDIA_SEEK))) return;
+    const desk_desktop_t *desktop = &model->desktop;
+    bool level = action >= DESK_SET_MONITOR && action <= DESK_SET_GAME_VOLUME;
+    if (action >= DESK_SET_MONITOR && action <= DESK_RUN_SCENE &&
+        (!desktop->valid || esp_timer_get_time() - desktop_us > 5000000)) return;
     if (model->control_pending) {
-        if (action == DESK_SET_PC_VOLUME || action == DESK_SEEK) {
+        if (action == DESK_SET_PC_VOLUME || action == DESK_SEEK || level) {
             queued = true;
             queued_action = action;
             queued_value = value;
@@ -166,6 +172,25 @@ void usb_debug_control(desk_model_t *model, desk_action_t action, int value)
         case DESK_SEEK:
             if (!model->duration_s || (unsigned)value > model->duration_s) return;
             snprintf(verb, sizeof verb, "SEEK %d", value);
+            break;
+        case DESK_SET_MONITOR:
+        case DESK_SET_MUSIC_VOLUME:
+        case DESK_SET_BROWSER_VOLUME:
+        case DESK_SET_GAME_VOLUME: {
+            const char *verbs[] = {"BRIGHT", "MUSICVOL", "WEBVOL", "GAMEVOL"};
+            const int levels[] = {desktop->brightness, desktop->music, desktop->browser, desktop->game};
+            int index = action - DESK_SET_MONITOR;
+            if ((unsigned)value > 100 || (unsigned)levels[index] > 100) return;
+            snprintf(verb, sizeof verb, "%s %d", verbs[index], value);
+            break;
+        }
+        case DESK_SET_OUTPUT:
+            if (value < 0 || value >= desktop->output_count) return;
+            snprintf(verb, sizeof verb, "OUTPUT %d", value);
+            break;
+        case DESK_RUN_SCENE:
+            if ((unsigned)value > 1 || !(desktop->scenes & (1 << value))) return;
+            snprintf(verb, sizeof verb, "SCENE %d", value);
             break;
         default: return;
     }
@@ -260,6 +285,75 @@ static bool valid_text(const uint8_t *bytes, size_t size)
         size -= count;
         while (count--) if ((*bytes++ & 0xc0) != 0x80) return false;
     }
+    return true;
+}
+
+static bool desktop_number(const char **cursor, int64_t minimum, int64_t maximum, int64_t *number)
+{
+    const char *start = *cursor;
+    if (minimum == -1 && !strncmp(start, "-1 ", 3)) {
+        *number = -1;
+        *cursor += 3;
+        return true;
+    }
+    if (*start < '0' || *start > '9' || (*start == '0' && start[1] != ' ')) return false;
+    int64_t value = 0;
+    while (**cursor >= '0' && **cursor <= '9') {
+        value = value * 10 + *(*cursor)++ - '0';
+        if (value > maximum) return false;
+    }
+    if (value < minimum || **cursor != ' ') return false;
+    ++*cursor;
+    *number = value;
+    return true;
+}
+
+static bool accept_desktop(const char *fields, desk_model_t *model)
+{
+    if (!model->connected || desktop_sequence >= sequence || strncmp(fields, session, 8) ||
+        fields[8] != ' ') return false;
+    fields += 9;
+    const int64_t rate_limit = 999999999999LL;
+    int64_t number, check, values[11];
+    const int64_t limits[] = {rate_limit, rate_limit, 150, 100000, 101, 101, 101, 101, 7, 8, 3};
+    if (!desktop_number(&fields, sequence, sequence, &number)) return false;
+    for (unsigned index = 0; index < 11; ++index) {
+        int minimum = index < 4 || index == 8 ? -1 : 0;
+        if (!desktop_number(&fields, minimum, limits[index], &values[index])) return false;
+    }
+    if (values[8] >= values[9] || !desktop_number(&fields, 0, 65535, &check)) return false;
+    static desk_desktop_t next;
+    next = (desk_desktop_t){
+        .valid = true, .down = values[0], .up = values[1], .gpu = values[2], .fan = values[3],
+        .brightness = values[4], .music = values[5], .browser = values[6], .game = values[7],
+        .output = values[8], .output_count = values[9], .scenes = values[10]
+    };
+    if (!next.output_count) {
+        if (strcmp(fields, "-")) return false;
+        ++fields;
+    }
+    int actual = 0, index = 0;
+    size_t used = 0;
+    while (*fields) {
+        int high = nibble(fields[0]), low = nibble(fields[1]);
+        if (high < 0 || low < 0 || index >= next.output_count || used >= sizeof next.outputs[0]) return false;
+        fields += 2;
+        unsigned byte = high * 16 + low;
+        actual = (actual * 31 + byte) & 65535;
+        next.outputs[index][used++] = (char)byte;
+        if (!byte) {
+            if (used < 2 || !valid_text((const uint8_t *)next.outputs[index], used - 1)) return false;
+            ++index;
+            used = 0;
+        }
+    }
+    if (index != next.output_count || used || actual != check) return false;
+    desktop_sequence = number;
+    desktop_us = esp_timer_get_time();
+    model->desktop = next;
+    app_record_rates(model);
+    status_changed = true;
+    reply("GL1 DESKACK %s %u\n", session, desktop_sequence);
     return true;
 }
 
@@ -568,7 +662,8 @@ static bool accept_line(char *line, desk_model_t *model, int source)
     char tag[9], extra;
     if (!source && !strcmp(line, "GL1 HEALTH")) {
         const radio_state_t *wifi = &model->radios[RADIO_WIFI];
-        printf("GL1 HEALTH wifi=%u phase=%u seen=%u online=%u saved=%u clock=%u audio=%u usb=%u pc_audio=%u weather=%u cache=%u sntp=%u cover=%u flags=%u sync=%u timed=%u offsets=%u jpeg=%u cover_side=%u pulses=%u playing=%u base=%06x accent=%06x mouse=%u keyboard=%u ink_title=%u ink_line=%u ink_next=%u dma_largest=%u uptime_s=%u\n",
+        printf("GL1 HEALTH wifi=%u phase=%u seen=%u online=%u saved=%u clock=%u audio=%u usb=%u pc_audio=%u weather=%u cache=%u sntp=%u cover=%u flags=%u sync=%u timed=%u offsets=%u jpeg=%u cover_side=%u pulses=%u playing=%u base=%06x accent=%06x mouse=%u keyboard=%u ink_title=%u ink_line=%u ink_next=%u dma_largest=%u uptime_s=%u"
+               " desk=%u down=%lld up=%lld gpu=%d fan=%d brightness=%d outputs=%d output=%d scenes=%d\n",
                wifi->enabled, wifi->phase, wifi->count, wifi->connected, model->wifi_saved, !model->clock_estimated,
                model->audio_available, model->connected, model->pc_volume_available,
                model->weather != DESK_NO_WEATHER, model->weather_cached, radio_time_synced(),
@@ -578,7 +673,10 @@ static bool accept_line(char *line, desk_model_t *model, int source)
                (unsigned)model->mouse_battery, (unsigned)model->keyboard_battery,
                model->title_ink.pixels != NULL, model->lyric_ink.pixels != NULL, next_ink.pixels != NULL,
                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT),
-               (unsigned)(esp_timer_get_time() / 1000000));
+               (unsigned)(esp_timer_get_time() / 1000000), model->desktop.valid,
+               (long long)model->desktop.down, (long long)model->desktop.up, model->desktop.gpu,
+               model->desktop.fan, model->desktop.brightness, model->desktop.output_count,
+               model->desktop.output, model->desktop.scenes);
         return false;
     }
     if (!strncmp(line, "GL1 HELLO ", 10) && strlen(line) == 18 &&
@@ -593,6 +691,9 @@ static bool accept_line(char *line, desk_model_t *model, int source)
             control_id = 0;
             sys_sequence = 0;
             battery_sequence = 0;
+            desktop_sequence = 0;
+            model->samples = model->rate_samples = 0;
+            model->desktop = (desk_desktop_t){0};
             model->mouse_battery = model->keyboard_battery = BATTERY_UNKNOWN;
             queued = model->pc_volume_available = false;
             model->control_pending = model->connected = false;
@@ -631,6 +732,7 @@ static bool accept_line(char *line, desk_model_t *model, int source)
     if (!strncmp(line, "GL1 ART ", 8)) return accept_art(line, model, false);
     if (!strncmp(line, "GL1 ARTJ ", 9)) return accept_art(line, model, true);
     unsigned number, cpu, memory, hour, minute, second;
+    if (!strncmp(line, "GL1 DESK ", 9)) return accept_desktop(line + 9, model);
     if (!strncmp(line, "GL1 BAT ", 8)) {
         unsigned mouse, keyboard;
         if (!model->connected || sscanf(line, "GL1 BAT %8[0-9a-f] %9u %3u %3u%c",
@@ -747,7 +849,9 @@ bool usb_debug_poll(desk_model_t *model)
         announced = now;
     }
     if (model->usb_metrics && model->connected && now - received_us > 5000000) {
+        model->samples = model->rate_samples = 0;
         model->connected = false;
+        model->desktop = (desk_desktop_t){0};
         model->mouse_battery = model->keyboard_battery = BATTERY_UNKNOWN;
         queued = model->pc_volume_available = false;
         model->control_pending = false;
@@ -766,6 +870,12 @@ bool usb_debug_poll(desk_model_t *model)
     if ((model->mouse_battery != BATTERY_UNKNOWN || model->keyboard_battery != BATTERY_UNKNOWN) &&
         now - battery_us > 5000000) {
         model->mouse_battery = model->keyboard_battery = BATTERY_UNKNOWN;
+        status_changed = true;
+        return true;
+    }
+    if (model->desktop.valid && now - desktop_us > 5000000) {
+        model->rate_samples = 0;
+        model->desktop = (desk_desktop_t){0};
         status_changed = true;
         return true;
     }

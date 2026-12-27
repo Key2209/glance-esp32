@@ -1,45 +1,56 @@
 #include "components.h"
-#include "lake.h"
 #include <stdio.h>
 #include <string.h>
 
 static struct {
     lv_obj_t *switches[RADIO_COUNT], *glyphs[RADIO_COUNT], *captions[RADIO_COUNT];
     lv_obj_t *badges[2], *symbols[2], *states[2];
-    lv_obj_t *portrait, *date, *hours, *minutes, *weather;
-    level_t brightness, computer, speaker;
+    lv_obj_t *date, *hours, *minutes, *city, *temperature, *weather, *condition, *updated;
+    level_t brightness, monitor, computer, speaker;
 } center;
 
 static void clock_create(lv_obj_t *parent)
 {
-    center.portrait = box(parent, 16, 16, 304, 568, CARD, 32);
-    lv_obj_set_style_clip_corner(center.portrait, true, 0);
-    lake_create(center.portrait, true);
-    center.date = label(center.portrait, 8, 58, 288, "", &desk_font_ui, WHITE);
-    center.hours = label(center.portrait, 27, 131, 110, "--", &desk_font_meter, WHITE);
-    center.minutes = label(center.portrait, 167, 131, 110, "--", &desk_font_meter, WHITE);
-    box(center.portrait, 146, 114, 12, 12, WHITE, LV_RADIUS_CIRCLE);
-    box(center.portrait, 146, 141, 12, 12, WHITE, LV_RADIUS_CIRCLE);
-    center.weather = label(center.portrait, 14, 207, 276, "", &desk_font_music, WHITE);
+    lv_obj_t *clock = box(parent, 16, 16, 304, 240, CARD, 26);
+    center.date = label(clock, 8, 66, 288, "", &desk_font_ui, MUTED);
+    center.hours = label(clock, 27, 148, 110, "--", &desk_font_meter, INK);
+    center.minutes = label(clock, 167, 148, 110, "--", &desk_font_meter, INK);
+    box(clock, 146, 131, 12, 12, INK, LV_RADIUS_CIRCLE);
+    box(clock, 146, 158, 12, 12, INK, LV_RADIUS_CIRCLE);
     lv_obj_set_style_text_align(center.date, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_align(center.hours, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_align(center.minutes, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_align(center.weather, LV_TEXT_ALIGN_CENTER, 0);
+
+    lv_obj_t *weather = box(parent, 16, 268, 304, 292, CARD, 26);
+    icon(weather, 40, 45, ICO_MAP_PIN, MUTED);
+    center.city = label(weather, 66, 45, 211, "", &desk_font_music, INK);
+    center.temperature = label(weather, 26, 115, 188, "--", &desk_font_title, INK);
+    lv_obj_t *badge = box(weather, 215, 85, 60, 60, SOFT, LV_RADIUS_CIRCLE);
+    center.condition = icon(badge, 30, 30, ICO_CLOUD_SUN, SEA);
+    center.weather = label(weather, 28, 174, 248, "", &desk_font_music, INK);
+    box(weather, 28, 211, 248, 1, LINE, 0);
+    center.updated = label(weather, 28, 250, 248, "", &desk_font_small, MUTED);
 }
 
 static void clock_update(void)
 {
-    lake_update(true);
     char value[180];
-    snprintf(value, sizeof(value), "%s%s%s", desk.date, desk.period[0] ? "  " : "", desk.period);
+    snprintf(value, sizeof(value), "%s%s%s%s", desk.clock_estimated && desk.local_minute >= 0 ? "约 " : "",
+             desk.date, desk.period[0] ? "  " : "", desk.period);
     text(center.date, value);
     snprintf(value, sizeof(value), "%.2s", desk.clock);
     text(center.hours, value);
     text(center.minutes, strlen(desk.clock) == 5 ? desk.clock + 3 : "--");
-    if (desk.weather == DESK_NO_WEATHER) snprintf(value, sizeof(value), "%s", weather_description());
-    else snprintf(value, sizeof(value), "%s  ·  %d°  %s%s", weather_city(), desk.temperature_c,
-                  weather_description(), desk.weather_cached ? "  缓存" : "");
-    text(center.weather, value);
+    bool empty = desk.weather == DESK_NO_WEATHER;
+    text(center.city, weather_city());
+    snprintf(value, sizeof(value), "%d°", desk.temperature_c);
+    text(center.temperature, empty ? "--" : value);
+    text(center.weather, weather_description());
+    text(center.condition, empty ? ICO_CLOUD_OFF : desk.weather_code == 0 ? ICO_SUN :
+         desk.weather == DESK_RAIN ? ICO_CLOUD_RAIN : ICO_CLOUD_SUN);
+    foreground(center.condition, empty ? MUTED : desk.weather_code == 0 ? ORANGE : SEA);
+    snprintf(value, sizeof(value), "%s  %s", desk.weather_cached ? "缓存天气" : "上次更新", desk.updated);
+    text(center.updated, empty ? (desk.radios[RADIO_WIFI].connected ? "等待天气更新" : "请连接 Wi-Fi 获取天气") : value);
 }
 
 static void more_settings(lv_event_t *event)
@@ -47,6 +58,12 @@ static void more_settings(lv_event_t *event)
     LV_UNUSED(event);
     panel_close();
     connection_settings();
+}
+
+static void open_desktop(lv_event_t *event)
+{
+    LV_UNUSED(event);
+    panel_push(PANEL_DESKTOP);
 }
 
 static void show_networks(lv_event_t *event)
@@ -75,12 +92,12 @@ static void options(lv_obj_t *body)
 {
     for (int index = 0; index < 2; ++index) {
         int width = index ? 324 : 312;
-        lv_obj_t *item = box(body, index ? 344 : 20, 252, width, 80, CARD, 26);
+        lv_obj_t *item = box(body, index ? 344 : 20, 252, width, 72, CARD, 26);
         tap(item, send_click, index ? DESK_TOGGLE_MOTION : DESK_TOGGLE_NIGHT);
-        center.badges[index] = box(item, 16, 14, 52, 52, SOFT, LV_RADIUS_CIRCLE);
+        center.badges[index] = box(item, 16, 10, 52, 52, SOFT, LV_RADIUS_CIRCLE);
         center.symbols[index] = icon(center.badges[index], 26, 26, index ? ICO_WAVES : ICO_MOON, MUTED);
-        label(item, 83, 40, 120, index ? "界面动效" : "夜间模式", &desk_font_ui, INK);
-        center.states[index] = label(item, width - 105, 40, 81, "", &desk_font_small, MUTED);
+        label(item, 83, 36, 120, index ? "界面动效" : "夜间模式", &desk_font_ui, INK);
+        center.states[index] = label(item, width - 105, 36, 81, "", &desk_font_small, MUTED);
         lv_obj_set_style_text_align(center.states[index], LV_TEXT_ALIGN_RIGHT, 0);
     }
 }
@@ -89,15 +106,19 @@ void quick_create(lv_obj_t *body)
 {
     clock_create(lv_obj_get_parent(body));
     label(body, 30, 36, 240, "控制中心", &desk_font_ui, INK);
+    button(body, 401, 10, 139, 52, "电脑控制", CARD, SEA, open_desktop, 0);
     lv_obj_t *settings = button(body, 552, 9, 54, 54, NULL, CARD, INK, more_settings, 0);
     icon(settings, 27, 27, ICO_SETTINGS, INK);
     connections(body);
     music_quick_create(box(body, 344, 72, 324, 168, CARD, 26));
     options(body);
-    lv_obj_t *levels = box(body, 20, 344, 648, 200, CARD, 26);
-    level_create(&center.brightness, levels, 12, 36, 614, DESK_SET_BRIGHTNESS);
-    level_create(&center.computer, levels, 12, 102, 614, DESK_SET_PC_VOLUME);
-    level_create(&center.speaker, levels, 12, 168, 614, DESK_SET_VOLUME);
+    lv_obj_t *levels = box(body, 20, 334, 648, 210, CARD, 26);
+    level_t *rows[] = {&center.brightness, &center.monitor, &center.computer, &center.speaker};
+    const desk_action_t actions[] = {DESK_SET_BRIGHTNESS, DESK_SET_MONITOR, DESK_SET_PC_VOLUME, DESK_SET_VOLUME};
+    for (int index = 0; index < 4; ++index) {
+        level_create(rows[index], levels, 12, 27 + 52 * index, 614, actions[index]);
+        lv_obj_set_ext_click_area(rows[index]->track, 19);
+    }
     box(body, 298, 553, 92, 5, SWITCH_OFF, 3);
 }
 
@@ -134,6 +155,7 @@ void quick_update(void)
     }
     music_quick_update();
     level_update(&center.brightness);
+    level_update(&center.monitor);
     level_update(&center.computer);
     level_update(&center.speaker);
 }

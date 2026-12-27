@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QSerialPortInfo>
 #include <QSettings>
+#include <QtMath>
 #include <QStandardPaths>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -48,7 +49,7 @@ MediaSample sampleMusic(Smtc *client, const QString &folder, bool preferQQ)
     auto &media = sample.media;
     if (media.title.isEmpty()) return sample;
     if (media.duration > 0)
-        sample.line = Lyrics::localAt(media.title, media.artist, media.positionMs, folder, media.duration * 1000);
+        sample.localLines = Lyrics::localTimeline(media.title, media.artist, folder);
     return sample;
 }
 
@@ -62,6 +63,28 @@ QString feedbackFor(const QString &result)
     return QObject::tr("操作未完成，请重试");
 }
 
+}
+
+void MediaSample::selectLocalLine(int elapsedMs)
+{
+    media.advance(elapsedMs);
+    line = Lyrics::at(localLines, media.positionMs, QStringLiteral("本地 LRC"), media.durationMs);
+    localLines.clear();
+}
+
+int MediaSample::nextDelay() const
+{
+    if (!media.playing || line.nextMs <= media.positionMs ||
+        (media.durationMs && line.nextMs > media.durationMs)) return -1;
+    const auto delay = (line.nextMs - media.positionMs) / media.rate;
+    return qBound(15, qCeil(qMin(delay, 65535000.0)), 65535000);
+}
+
+void MediaSample::compensateAck(int elapsedMs)
+{
+    int limit = media.position * 1000 + 999;
+    if (line.endMs) limit = qMin(limit, line.endMs);
+    media.advance(elapsedMs, limit);
 }
 
 void MediaSample::prepareLyric()
@@ -147,6 +170,9 @@ UsbMonitor::UsbMonitor(QString host) : host_(std::move(host))
     lyricWritten_ = output_.publish({}, lyricFile());
     if (monitorEnabled_) feed_.setPort(monitorPort_);
     timer_.setTimerType(Qt::PreciseTimer);
+    connect(&desktop_, &DesktopControls::requested, this, [this](const QString &verb, int value) {
+        control(verb, 0, value);
+    });
     connect(&batteryRead_, &QFutureWatcher<PeripheralBattery>::finished, this, [this] {
         batteryAt_.start();
         batteries_ = batteryRead_.result();
@@ -216,9 +242,10 @@ UsbMonitor::UsbMonitor(QString host) : host_(std::move(host))
     connect(&capture_, &QFutureWatcher<MediaSample>::finished, this, &UsbMonitor::musicReady);
     connect(&command_, &QFutureWatcher<QString>::finished, this, [this] {
         controlling_ = false;
+        if (desktopCommand_) desktop_.finished(command_.result());
         if (!commandId_ || (commandTag_ == tag_ && fresh())) {
             controlResult_ = command_.result();
-            feedback_ = feedbackFor(controlResult_);
+            if (!desktopCommand_) feedback_ = feedbackFor(controlResult_);
             if (commandId_) result(commandId_, controlResult_);
         }
         if (queuedSeek_ >= 0) {
@@ -470,7 +497,7 @@ void UsbMonitor::refreshMedia()
 {
     if (controlling_ && !audioCommand_) return;
     if (processing_ || !expectedMusic_.isEmpty()) {
-        mediaChange_.start(70);
+        mediaChange_.start(25);
         return;
     }
     if (!fresh()) sendMusic();
@@ -497,6 +524,8 @@ void UsbMonitor::musicReady()
     }
     auto sample = capture_.result();
     const auto external = externalLine(sample.media);
+    const auto elapsed = sample.media.sampledAt.isValid() ? sample.media.sampledAt.restart() : 0;
+    sample.selectLocalLine(int(qMin<qint64>(elapsed, 65535000)));
     if (sample.line.source.isEmpty()) sample.line = external;
     const auto &track = sample.media;
     if (onlineLyrics_ && track.qq() && sample.line.source.isEmpty()) {
@@ -505,9 +534,8 @@ void UsbMonitor::musicReady()
         online_.reset();
     }
     nextLine_.stop();
-    const auto delay = sample.line.nextMs - track.positionMs;
-    if (track.playing && !track.session.isEmpty() && delay > 0 && delay < 950)
-        nextLine_.start(qMax(80, int(delay)));
+    const auto delay = sample.nextDelay();
+    if (delay > 0) nextLine_.start(delay);
     sample.prepareLyric();
     lyricWritten_ = output_.publish(sample.line.text, lyricFile());
     if (!fresh()) {
@@ -620,6 +648,8 @@ void UsbMonitor::handle(const QByteArray &line)
         resetInk();
         expectedMusic_.clear();
         current_ = std::move(pending_);
+        if (current_.media.sampledAt.isValid())
+            current_.compensateAck(int(current_.media.sampledAt.elapsed()));
         if (!pendingLyric_.isEmpty()) pendingLyric_.chop(1);
         if (lastLyric_ != pendingLyric_) ++lyricChanges_;
         lastLyric_ = pendingLyric_;
@@ -673,6 +703,11 @@ void UsbMonitor::handle(const QByteArray &line)
         expectedArt_.clear();
         ++coversConfirmed_;
         emit changed();
+    } else if (ready_ && !expectedDesktop_.isEmpty() && line == expectedDesktop_) {
+        expectedDesktop_.clear();
+        desktop_.acknowledge();
+        ++desktopConfirmed_;
+        emit changed();
     } else if (ready_ && !expectedBattery_.isEmpty() && line == expectedBattery_) {
         expectedBattery_.clear();
         ++batteryConfirmed_;
@@ -701,6 +736,8 @@ void UsbMonitor::handle(const QByteArray &line)
               (audio.muted ? " 1 " : " 0 ") + QByteArray::number(QDateTime::currentSecsSinceEpoch()) + '\n');
         expectedBattery_ = "GL1 BATACK " + prefix;
         write(batteries_.frame(prefix));
+        expectedDesktop_ = "GL1 DESKACK " + prefix;
+        write(desktop_.frame(prefix));
         sendMusic();
         emit changed();
     } else if (fresh() && line.startsWith("GL1 KEY " + tag_ + ' ')) {
@@ -744,8 +781,14 @@ void UsbMonitor::control(QString verb, int request, int value)
     commandTag_ = tag_;
     commandId_ = request;
     controlling_ = true;
-    audioCommand_ = verb == "VOL" || verb == "MUTE";
+    desktopCommand_ = DesktopControls::supports(verb);
+    audioCommand_ = desktopCommand_ || verb == "VOL" || verb == "MUTE";
     seeking_ = verb == "SEEK";
+    if (desktopCommand_) {
+        command_.setFuture(QtConcurrent::run(desktop_.command(verb, value, request != 0)));
+        emit changed();
+        return;
+    }
     if (!audioCommand_) {
         discardCapture_ = processing_;
         nextLine_.stop();
@@ -780,6 +823,9 @@ void UsbMonitor::reset(const QString &status)
     expectedMusic_.clear();
     expectedSystem_.clear();
     resetInk();
+    expectedDesktop_.clear();
+    desktopConfirmed_ = 0;
+    desktop_.resetLink();
     inkBytes_ = inkConfirmed_ = 0;
     lastPulse_.invalidate();
     lastAudioPulse_.invalidate();

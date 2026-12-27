@@ -51,7 +51,7 @@ void home_create(lv_obj_t *page)
 {
     lv_obj_t *card = box(page, 0, 0, 976, 324, CARD, 30);
     lv_obj_set_style_clip_corner(card, true, 0);
-    lake_create(card, false);
+    lake_create(card);
     home.rain = box(card, 478, 8, 491, 202, CLEAR, 0);
     lv_obj_add_event_cb(home.rain, rainfall, LV_EVENT_DRAW_MAIN, NULL);
     button(card, 456, 0, 520, 324, NULL, CLEAR, INK, panel_click, PANEL_WEATHER);
@@ -73,7 +73,7 @@ void home_create(lv_obj_t *page)
 
 void home_update(void)
 {
-    lake_update(false);
+    lake_update();
     lv_obj_set_flag(home.rain, LV_OBJ_FLAG_HIDDEN, desk.weather != DESK_RAIN);
     text(home.date, desk.date);
     text(home.period, !strcmp(desk.clock, "--:--") ? "" : desk.clock_estimated ? "近似时间" : desk.period);

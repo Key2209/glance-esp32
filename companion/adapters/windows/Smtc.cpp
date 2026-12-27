@@ -148,11 +148,35 @@ bool NowPlaying::supports(const QString &verb) const
     return verb == "STOP" && !session.isEmpty();
 }
 
+bool NowPlaying::canSeekWindow(const QqMusic &window) const
+{
+    return qq() && !window.seekBounds.isEmpty() && window.title == title && window.artist == artist &&
+           window.duration > 0 && qAbs(window.duration - duration) <= 1;
+}
+
+bool NowPlaying::needsWindowTimeline(qint64 ageMs) const
+{
+    return qq() && (session.isEmpty() || !duration || !(flags & Toggle) ||
+                    (playing && (ageMs < 0 || ageMs > 1800)));
+}
+
+void NowPlaying::advance(int elapsedMs, int limitMs)
+{
+    if (!playing || elapsedMs <= 0 || duration <= 0) return;
+    const int limit = qMin(durationMs > 0 ? durationMs : duration * 1000, limitMs);
+    const int delta = qRound(qMin(elapsedMs, 65535000) * rate);
+    positionMs = qMax(positionMs, qMin(limit, positionMs + delta));
+    position = positionMs / 1000;
+}
+
 void NowPlaying::reconcileQQ(const QqMusic &window, int elapsedMs)
 {
     if (!qq() || title.isEmpty() || window.title != title || window.artist != artist ||
         window.duration <= 0 || (duration && qAbs(window.duration - duration) > 1)) return;
-    if (!duration) duration = window.duration;
+    if (!duration) {
+        duration = window.duration;
+        durationMs = duration * 1000;
+    }
     if (!window.seekBounds.isEmpty()) flags |= Seek;
     const bool correctedPause = window.playbackKnown && !window.playing && playing;
     if (window.playbackKnown) {
@@ -160,7 +184,7 @@ void NowPlaying::reconcileQQ(const QqMusic &window, int elapsedMs)
         playing = window.playing;
         flags |= Toggle;
     }
-    const int expected = window.position * 1000 + (playing ? elapsedMs : 0);
+    const int expected = window.position * 1000 + (playing ? qRound(elapsedMs * rate) : 0);
     if (correctedPause || positionMs < expected - 850 || positionMs > expected + 1500) {
         positionMs = qBound(0, expected, duration * 1000);
         position = positionMs / 1000;
@@ -183,8 +207,10 @@ NowPlaying NowPlaying::fromSystem(const QJsonObject &data)
         double position = data["positionMs"].toDouble();
         const double age = data["ageMs"].toDouble(-1);
         const double rate = data["rate"].toDouble(1);
+        if (media.playing && rate > 0 && rate <= 16) media.rate = rate;
         if (media.playing && age > 0 && age <= duration && rate > 0 && rate <= 16)
-            position += age * rate;
+            position += age * media.rate;
+        media.durationMs = int(duration);
         media.duration = qMax(1, int(duration / 1000));
         media.positionMs = int(qBound(0.0, position, duration));
         media.position = media.positionMs / 1000;
@@ -222,7 +248,6 @@ Smtc::~Smtc()
 
 QJsonObject Smtc::exchange(const QJsonObject &request)
 {
-    QMutexLocker locker(&exchangeLock_);
     QJsonObject response;
     QMetaObject::invokeMethod(bridge_, [this, &request, &response] {
         if (bridge_->state() == QProcess::NotRunning) {
@@ -259,19 +284,30 @@ QJsonObject Smtc::exchange(const QJsonObject &request)
 
 NowPlaying Smtc::sample(bool preferQQ)
 {
+    QMutexLocker locker(&mediaLock_);
     const auto data = exchange({{"op", "sample"}, {"knownCover", cached_.key}, {"preferQQ", preferQQ}});
     auto media = NowPlaying::fromSystem(data);
+    media.sampledAt.start();
+    const bool refresh = refreshQQ_.exchange(false);
     if (media.session.isEmpty() || (preferQQ && !media.qq())) {
-        const auto legacy = QqMusic::current();
+        if (!seekSession_.isEmpty() || !seekProbe_.isValid() || seekProbe_.elapsed() >= 1000 || refresh) {
+            lastWindow_ = QqMusic::current();
+            seekSession_.clear();
+            seekProbe_.start();
+        }
+        const auto &legacy = lastWindow_;
         if (!legacy.title.isEmpty()) {
             media = {};
+            media.sampledAt.start();
             media.app = QStringLiteral("QQMusic.exe");
             media.title = legacy.title;
             media.artist = legacy.artist;
             media.position = legacy.position;
             media.positionMs = legacy.position * 1000;
             media.duration = legacy.duration;
+            media.durationMs = media.duration * 1000;
             media.playing = legacy.playing;
+            media.advance(int(seekProbe_.elapsed()));
             media.flags = NowPlaying::Previous | NowPlaying::Next |
                           (legacy.playbackKnown ? NowPlaying::Toggle : 0) |
                           (legacy.seekBounds.isEmpty() ? 0 : NowPlaying::Seek);
@@ -288,20 +324,32 @@ NowPlaying Smtc::sample(bool preferQQ)
         cached_ = Artwork::decode(QByteArray::fromBase64(data["cover"].toString().toLatin1()), key);
     media.art = cached_;
     if (media.qq()) {
-        const bool refresh = refreshQQ_.exchange(false);
-        if (seekSession_ != media.session || seekTitle_ != media.title || seekArtist_ != media.artist ||
-            !seekProbe_.isValid() || observedPlaying_ != media.playing || refresh ||
-            seekProbe_.elapsed() >= (media.playing ? 1900 : 2900) ||
-            (lastWindow_.duration && qAbs(media.position - lastWindow_.position) > 3 &&
-             seekProbe_.elapsed() >= 800)) {
+        const bool changed = seekSession_ != media.session || seekTitle_ != media.title ||
+                             seekArtist_ != media.artist;
+        const bool transition = observedPlaying_ != media.playing;
+        const bool stale = media.needsWindowTimeline(data["ageMs"].toInteger(-1));
+        const bool verifyPause = !media.playing && !transition && !changed;
+        const bool recovering = verifyPause && lastWindow_.playbackKnown && lastWindow_.playing;
+        int interval = stale || recovering ? 2000 : verifyPause ? 10000 : 30000;
+        if (!media.nativeSeek && !media.canSeekWindow(lastWindow_)) interval = qMin(interval, seekRetryMs_);
+        const bool probe = changed || refresh || !seekProbe_.isValid() ||
+                           (transition && (stale || !media.playing)) || seekProbe_.elapsed() >= interval;
+        if (probe) {
+            const bool retrying = !changed && !refresh && !media.canSeekWindow(lastWindow_);
             lastWindow_ = QqMusic::current();
-            observedPlaying_ = media.playing;
+            seekRetryMs_ = retrying && !media.canSeekWindow(lastWindow_) ? qMin(15000, 2 * seekRetryMs_) : 1500;
             seekSession_ = media.session;
             seekTitle_ = media.title;
             seekArtist_ = media.artist;
             seekProbe_.start();
         }
-        media.reconcileQQ(lastWindow_, int(seekProbe_.elapsed()));
+        observedPlaying_ = media.playing;
+        if (stale || (verifyPause && lastWindow_.playbackKnown && lastWindow_.playing)) {
+            media.advance(int(media.sampledAt.restart()));
+            media.reconcileQQ(lastWindow_, int(seekProbe_.elapsed()));
+        } else if (media.canSeekWindow(lastWindow_)) {
+            media.flags |= NowPlaying::Seek;
+        }
     } else {
         seekSession_.clear();
     }
@@ -310,6 +358,7 @@ NowPlaying Smtc::sample(bool preferQQ)
 
 QString Smtc::execute(const NowPlaying &target, const QString &verb, int value)
 {
+    QMutexLocker locker(&mediaLock_);
     if (target.title.isEmpty()) return QStringLiteral("NO_PLAYER");
     if (!target.supports(verb) || (verb == "SEEK" && (value < 0 || value > target.duration)))
         return QStringLiteral("UNSUPPORTED");

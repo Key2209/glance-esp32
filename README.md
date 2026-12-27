@@ -1,57 +1,30 @@
 # 余光 · Glance
 
-基于 ESP32-P4 的智能桌面辅助终端。正式固件与桌面模拟器共用 1024×600 的 LVGL 界面：桌面、电脑、音乐、设置。无需复制原型或厂商示例工程。
+微雪 ESP32-P4-WIFI6-Touch-LCD-7B 桌面终端，1024×600，LVGL 9.5。可独立显示天气和时间，连接 [Windows 助手](companion/README.md) 后同步电脑状态、键鼠电量、媒体与歌词。
 
-## 怎么操作
+## 使用
 
-1. 从顶部下滑或点顶栏无线图标，在当前页顶部正中展开快捷面板。点 Wi-Fi、蓝牙的圆形图标切换开关，点名称或箭头查看详情，左上角逐层返回。下方可调屏幕亮度与电脑音量。点面板外、点底部短条或从短条上滑收起。点右上角或面板内的「控制中心」才打开完整版。
-2. Wi-Fi 首次启动自动扫描，选择 2.4 GHz 网络。开放网络直接连接，WPA2/WPA3 个人网络通过屏幕键盘输入 8 至 63 字节密码。拿到 IP 后保存最近一次成功连接的网络并启动 SNTP 校时。换网络先点「断开连接」，删除保存的凭据请点「忘记网络」。当前 NVS 未加密。
-3. 蓝牙面板扫描可连接的 BLE 广播，点设备发起连接，点「断开连接」释放。关闭蓝牙会停止扫描、取消连接请求并断开当前连接；不关闭 Wi-Fi 共用的 C6，不提供蓝牙音频或设备专用服务。
-4. 控制中心支持切歌、播放暂停，点封面或歌名进入音乐页。点左侧时钟、右上角 × 或从底边上滑收起，齿轮进入设置。控制中心与「设置 → 显示与声音」依次排列屏幕亮度、电脑音量、本机音量。点扬声器图标可单独静音，电脑音量松手后同步到 Windows。设置页可试听板载扬声器。背光、本机音量和静音、夜间模式、动效、时制、城市与无线开关在停止操作约 1.2 秒后写入 NVS。
-5. 电脑页提供可选「USB 副屏」入口。正式路径使用 J1 USB-OTG 高速口接收 Windows 扩展桌面 JPEG；USB Serial/JTAG 仅保留为关闭状态的协议测试入口，未接副屏发送端时不影响本地桌面。
+- **桌面** 点气温或湖景查看天气，点城市切换定位。湖景随日出日落和天气变化。断网可用缓存，完全断电计时需 RTC 备用供电。
+- **下拉** 从顶部下滑打开居中快捷面板。点圆形图标切换无线，点名称进入详情。右上角打开完整控制中心。
+- **电脑** 在标题或卡片上左右滑动，切换「电脑概览」「性能趋势」「网络速率」。圆点只表示位置。离开再返回时保留当前页，重启后回到概览。
+- **电脑底栏** 查看键鼠电量，点当前音频输出可直接选设备。点「电脑控制」分应用调音量、调外屏亮度或运行场景。板载屏幕亮度独立。
+- **音乐** 点封面切换布局，点歌词进入纯歌词。轻触唤醒控件，拖动进度条后松手跳转。返回键依次退出纯歌词和音乐页。
 
-## 湖景时钟
+模拟器预览 · [桌面](simulator/previews/clock-desktop.png) · [控制中心](simulator/previews/clock-center.png) · [天气](simulator/previews/clock-scenes.png) · [昼夜缩时](simulator/previews/clock-day.webp)
 
-桌面和完整控制中心会随当地时间改变天空、山林和倒影。点气温或右侧风景查看天气详情，点城市更换地点。夜间模式可以额外压低画面亮度。关掉「界面动效」可暂停雨雪飘动，昼夜配色仍会更新。
-
-设备根据地点、日期和设备时区估算日出日落。自动定位尚无坐标或无法算出当日日出日落时，使用 06:00 和 18:00。未校时时显示双短线，天气缓存格式保持不变。
-
-[昼夜缩时](simulator/previews/clock-day.webp) · [天气对比](simulator/previews/clock-scenes.png) · [桌面](simulator/previews/clock-desktop.png) · [控制中心](simulator/previews/clock-center.png) 均由模拟器生成。
-
-## 键鼠电量
-
-Windows 版在「电脑状态」显示鼠标和键盘电量，也可点「刷新电量」。有读数时概览显示紧凑电池图标。连接后，P4 的「电脑」页同步显示百分比，20% 及以下以橙色提示，读数无效时显示双短线。支持范围见 [上位机说明](companion/README.md#键鼠电量)。
-
-## 音乐
-
-音乐页默认铺满屏幕。轻点封面或右上角的图层图标可切换方形封面与铺边封面。点歌词区域或右上角的歌词图标进入纯歌词模式。轻触屏幕唤醒控件，静置约 3.3 秒后自动隐藏。左上角返回键先回到封面，再回到桌面。顶部下滑打开快捷面板，歌词继续同步，收起后保留原布局。
-
-播放与暂停图标会立即回应点击，再按播放器回报校正。拖动时预览目标时间，松手后发送跳转。纯歌词模式用专辑色的毛笔歌名铺底，当前句固定居中，换句时淡入，唱到的笔画逐渐变亮。轻触可唤醒进度条和播放控件，歌词位置保持不变。无歌词时保留歌名。
-
-上位机在后台生成透明字形，按需传送歌名、当前句和下一句。板端按原尺寸绘制字形，淡入完成后只刷新高亮扫过的区域。普通歌词与纯歌词均按播放进度在字内连续扫色。增强 LRC 可使用内嵌时间戳，普通 LRC 采用上位机估算的字间时刻，只有整句起止时间时按句长插值。没有时间信息的文字保持静态。关闭动效会停用换句淡入，保留扫色。超长句或字形尚未到达时使用板端本地字库。
-
-## 天气与离线时间
-
-默认按 UTC+8 显示。网络校时完成前可从已连接的电脑获取时间。断网后系统继续计时，可信时间每小时保存一次。若启动时 RTC 无效，使用最近保存值并标注近似，无记录时显示 `--:--`。完全断电期间的计时取决于 RTC 备用供电，保存值无法推算断电时长。
-
-联网且时钟可信后，自动定位模式通过 ipwho.is 按公网出口估算城市，将经纬度保留两位小数后向 Open-Meteo 请求当前天气。使用手机热点或代理时可能定位到其他城市。也可选择上海、杭州或深圳，手选城市不会发起 IP 定位。天气每 15 分钟刷新，手动刷新最短间隔 30 秒。离线时显示同城缓存和采样时间，可信时钟下超过 24 小时的缓存会隐藏。
+[滑动演示](simulator/previews/computer-swipe.webp) · [电脑概览](simulator/previews/computer.png) · [性能趋势](simulator/previews/computer-performance.png) · [网络速率](simulator/previews/computer-network.png) · [电脑控制](simulator/previews/desktop-controls.png) · [音频输出](simulator/previews/desktop-outputs.png)
 
 ## 构建固件
 
-基线为微雪 ESP32-P4-WIFI6-Touch-LCD-7B、P4 rev 3.x、32 MiB Flash、32 MiB PSRAM、ESP-IDF v5.5.5。先在终端激活对应 ESP-IDF 环境，以下命令从本仓库根目录开始：
+适用 P4 rev 3.x、Flash 与 PSRAM 各 32 MiB。Linux 激活 ESP-IDF v5.5.5，安装[字体依赖](firmware/ui/README.md)。首次构建需要网络或组件缓存。
 
 ```bash
 cd firmware
 idf.py -B build-usb-debug -DGLANCE_USB_DEBUG=ON build
 ```
 
-首次构建需要组件缓存或网络。确认实板版本、备份及串口后再运行 `idf.py -B build-usb-debug -p PORT flash monitor`，将 `PORT` 换为实际串口。不要把此配置直接烧录到 rev 1.x。P4 的无线功能需要板载 ESP32-C6 及匹配 SDIO、Wi-Fi 和 BLE VHCI 的 ESP-Hosted 从机固件。编译 P4 不会更新 C6。
+已备份、引导程序和分区表匹配时，释放串口后执行 `idf.py -B build-usb-debug -p /dev/ttyACM0 app-flash`。按实机替换端口。保留 NVS，勿用于 rev 1.x。板载 C6 需要匹配的 ESP-Hosted 固件，P4 烧录不会更新 C6。
 
-`idf.py menuconfig` 的 `Glance` 菜单可裁剪 Wi-Fi、BLE，修改时区与校时服务器。更换板卡或 Flash 时参考[分层与板型配置](docs/architecture.md)。
+## 开发
 
-## 工程入口
-
-- `firmware/`：[真机入口](firmware/main/README.md)、[板级适配](firmware/boards/waveshare_p4_7b/README.md)、[无线服务](firmware/modules/radio/README.md)、[应用状态](firmware/app/README.md)、[界面与字体](firmware/ui/README.md)。
-- [模拟器](simulator/README.md)：Linux 下预览、触控与截图，设备列表和 PC 数据仅供演示。
-- [迁移范围](docs/migration.md)与[验收清单](tests/README.md)：原型、实机及后续任务的边界。
-- [Windows 上位机](companion/README.md)默认通过板载 CH343 自动连接，支持电脑采样、系统音量、Windows 媒体会话、封面、进度和文字歌词。默认优先跟随 QQ 音乐。Qt 优先读取本地 LRC 和用户指定的文字来源，随后可在线匹配 QQ 音乐歌词，无需开启桌面歌词或安装第三方程序。板端需启用 `GLANCE_USB_DEBUG`。启用托盘常驻后可随插随连。可用 `--ssh user@host` 通过 Linux 的 USB Serial/JTAG 转发，或用 `--demo` 离线预览。当前使用 [GL1 串口协议](protocol/README.md)，局域网配对待接入。
+[交接速读](docs/desktop-app-handoff.md) · [架构](docs/architecture.md) · [GL1 协议](protocol/README.md) · [模拟器](simulator/README.md) · [测试](tests/README.md)

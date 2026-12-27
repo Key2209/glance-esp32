@@ -39,6 +39,11 @@ def relay(board):
     system = re.compile(rb"GL1 SYS [a-f0-9]{8} \d{1,9} \d{1,3} [01] \d{10}")
     battery = re.compile(rb"GL1 BAT [a-f0-9]{8} [1-9]\d{0,8}(?: (?:0|[1-9]\d?|10[01])){2}")
     battery_ack = re.compile(rb"GL1 BATACK [a-f0-9]{8} [1-9]\d{0,8}")
+    desktop = re.compile(rb"GL1 DESK [a-f0-9]{8} [1-9]\d{0,8}(?: (?:-1|0|[1-9]\d{0,11})){2}"
+                         rb" (?:-1|\d{1,3}) (?:-1|\d{1,6})(?: (?:0|[1-9]\d?|10[01])){4}"
+                         rb" (?:-1|[0-7]) [0-8] [0-3] \d{1,5} (?:-|(?:[a-f0-9]{2}){2,512})")
+    desktop_reply = re.compile(rb"GL1 (?:DESKACK [a-f0-9]{8} [1-9]\d{0,8}|KEY [a-f0-9]{8} [1-9]\d{0,8} "
+                               rb"(?:(?:BRIGHT|MUSICVOL|WEBVOL|GAMEVOL) (?:0|[1-9]\d?|100)|OUTPUT [0-7]|SCENE [01]))")
     ink = re.compile(rb"GL1 INK [a-f0-9]{8} [1-9]\d{0,8} [TLN] ([1-9]\d{0,2}) ([1-9]\d{0,2}) (0|[1-9]\d{0,2}) (0|[1-9]\d{0,4}) (0|[1-9]\d{0,4}) (?:[a-f0-9]{2}){1,15000}")
     ink_ack = re.compile(rb"GL1 INKACK [a-f0-9]{8} [1-9]\d{0,8} [TLN] (0|[1-9]\d{0,4})")
     ink_query = re.compile(rb"GL1 INKQ [a-f0-9]{8} [1-9]\d{0,8}")
@@ -67,14 +72,14 @@ def relay(board):
                 if descriptor == inputs[0]:
                     if (request.fullmatch(line) or text.fullmatch(line) or result.fullmatch(line)
                             or system.fullmatch(line) or caps.fullmatch(line) or sync.fullmatch(line)
-                            or battery.fullmatch(line) or ink_query.fullmatch(line) or pulse.fullmatch(line)
+                            or battery.fullmatch(line) or desktop.fullmatch(line) or ink_query.fullmatch(line) or pulse.fullmatch(line)
                             or ((mask := ink.fullmatch(line)) and int(mask[1]) <= 768 and int(mask[1]) % 4 == 0
                                 and int(mask[2]) <= 240 and int(mask[3]) < 384
                                 and int(mask[4]) <= 65535 and int(mask[5]) <= 65535)
                             or (len(line) < 49152 and song.fullmatch(line))
                             or ((cover := art.fullmatch(line) or art_jpeg.fullmatch(line)) and int(cover[1]) <= 65535)):
                         write_frame(board, line + b"\n")
-                elif (reply.fullmatch(line) or art_reply.fullmatch(line) or battery_ack.fullmatch(line)
+                elif (reply.fullmatch(line) or desktop_reply.fullmatch(line) or art_reply.fullmatch(line) or battery_ack.fullmatch(line)
                       or ink_request.fullmatch(line) or ((ack := ink_ack.fullmatch(line)) and int(ack[1]) <= 65535)):
                     sys.stdout.buffer.write(line + b"\n")
                     sys.stdout.buffer.flush()

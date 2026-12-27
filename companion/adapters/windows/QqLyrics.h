@@ -16,7 +16,8 @@ public:
                       int positionMs, int duration);
     void reset();
     QString status() const { return status_; }
-    static QStringList matches(const QJsonArray &items, const QString &title, const QString &artist);
+    static QStringList matches(const QJsonArray &items, const QString &title, const QString &artist,
+                               const QString &album = {}, int duration = 0);
     static QStringList albumTracks(const QJsonArray &items, const QString &title, const QString &artist,
                                    const QString &album, int duration);
     static QString match(const QJsonArray &items, const QString &title, const QString &artist)

@@ -46,6 +46,23 @@ def health(board, **expected):
     raise TimeoutError("GL1 HEALTH")
 
 
+def desktop_tests(board):
+    names = "扬声器\0耳机\0".encode()
+    header = b"GL1 DESK 1234abcd 1 5000000000 752 58 2300 95 100 0 101 1 2 3 "
+    frame = header + f"{check_bytes(names)} {names.hex()}\n".encode()
+    for invalid in (frame.replace(b"1234abcd", b"00000000"), frame.replace(b" 1 ", b" 2 ", 1),
+                    frame.replace(b" 58 ", b" 151 "), frame.replace(b" 752 ", b" 0752 "),
+                    frame.replace(b" 95 ", b" 102 "), frame.replace(b" 2 3 ", b" 1 3 "),
+                    frame.replace(b" 2 3 ", b" 2 4 "), frame[:-3] + b"ff\n"):
+        board.write(invalid)
+    for invalid in (b"a\0b", b"A\0\0", b"a\0\xff\0", b"x" * 64 + b"\0b\0", b"a\0b\0c\0"):
+        board.write(header + f"{check_bytes(invalid)} {invalid.hex()}\n".encode())
+    board.write(frame)
+    expect(board, b"GL1 DESKACK 1234abcd 1")
+    board.write(frame)
+    health(board, desk=1, down=5000000000, up=752, gpu=58, fan=2300, brightness=95, outputs=2, output=1, scenes=3)
+
+
 def sync_frame(sequence, payload, times="15234 14000 18000"):
     return (f"GL1 SYNC 1234abcd {sequence} {times} 273b52 a4e6d6 "
             f"{check_bytes(payload)} {payload.hex()}\n").encode()
@@ -265,6 +282,7 @@ with open_board() as board:
     board.write(b"100 13:10:01\n")
     expect(board, b"GL1 ACK 1234abcd 1 0 100 13:10:01")
     start = time.monotonic()
+    desktop_tests(board)
     for invalid in (b"00000000 1 20 20", b"1234abcd 2 20 20", b"1234abcd 1 102 0",
                     b"1234abcd 1 0 102", b"1234abcd 1 -1 0", b"1234abcd 1 01 2", b"1234abcd 1 0 0x"):
         board.write(b"GL1 BAT " + invalid + b"\n")
@@ -279,9 +297,12 @@ with open_board() as board:
     if not 4.8 <= elapsed < 5.8:
         raise AssertionError(f"Stale interval {elapsed:.2f}s")
     print(f"Stale interval {elapsed:.2f}s")
-    health(board, mouse=101, keyboard=101)
+    health(board, mouse=101, keyboard=101, desk=0)
     board.write(b"GL1 M 1234abcd 2 33 44 13:10:09\n")
     expect(board, b"GL1 ACK 1234abcd 2 33 44 13:10:09")
+    board.write(b"GL1 DESK 1234abcd 2 -1 -1 -1 -1 101 101 101 101 -1 0 0 0 -\n")
+    expect(board, b"GL1 DESKACK 1234abcd 2")
+    health(board, desk=1, gpu=-1, fan=-1, outputs=0, output=-1)
     board.write(b"GL1 BAT 1234abcd 1 13 66\nGL1 BAT 1234abcd 2 101 18\n")
     expect(board, b"GL1 BATACK 1234abcd 2")
     health(board, mouse=101, keyboard=18)
