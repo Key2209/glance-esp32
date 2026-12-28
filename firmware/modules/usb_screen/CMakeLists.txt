@@ -3,7 +3,7 @@ set(requirements)
 
 if(IDF_TARGET STREQUAL "esp32p4")
     set(requirements esp_driver_jpeg esp_timer esp_hw_support
-                     esp_driver_usb_serial_jtag usb espressif__tinyusb)
+                     esp_driver_usb_serial_jtag espressif__tinyusb)
 endif()
 
 if(CONFIG_GLANCE_USB_SCREEN AND (CONFIG_GLANCE_SCREEN_SERIAL OR CONFIG_GLANCE_SCREEN_VENDOR))

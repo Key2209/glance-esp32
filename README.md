@@ -16,7 +16,16 @@
 
 ## 构建固件
 
-适用 P4 rev 3.x、Flash 与 PSRAM 各 32 MiB。Linux 激活 ESP-IDF v5.5.5，安装[字体依赖](firmware/ui/README.md)。首次构建需要网络或组件缓存。
+适用 P4 rev 3.x、Flash 与 PSRAM 各 32 MiB。开发环境统一使用 ESP-IDF v6.1.1。Linux 安装[字体依赖](firmware/ui/README.md)，首次构建需要网络或组件缓存。
+
+在 IDF 虚拟机的新 Bash 终端运行 `glance6` 可激活 v6.1.1 并进入 `~/esp/v611/bs/glance/firmware`。只切换环境用 `idf61` 或 `idf6`。非交互 SSH 可直接执行以下命令。
+
+```bash
+. "$HOME/esp/v611/bs/glance/tools/glance-env.sh"
+idf.py -B build-usb-debug -DGLANCE_USB_DEBUG=ON build
+```
+
+组件版本由 `firmware/dependencies.lock` 锁定。其他目录布局可先激活 ESP-IDF v6.1.1，再从仓库根目录构建。
 
 ```bash
 cd firmware

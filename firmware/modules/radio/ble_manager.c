@@ -1,5 +1,9 @@
 #include "radio_internal.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
+#if CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE
+#include "esp_hosted.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "host/ble_hs.h"
@@ -18,6 +22,29 @@ static bool started, synced, requested;
 static int64_t sync_deadline;
 static radio_peer_t discoveries[RADIO_MAX_PEERS];
 static uint8_t discovered;
+
+static bool start_nimble(void)
+{
+#if CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE
+    esp_hosted_coprocessor_fwver_t version;
+    if (esp_hosted_connect_to_slave() != ESP_OK ||
+        esp_hosted_get_coprocessor_fwversion(&version) != ESP_OK) return false;
+
+    if (ESP_IDF_VERSION_VAL(version.major1, version.minor1, version.patch1) >=
+        ESP_IDF_VERSION_VAL(2, 5, 2)) {
+        if (esp_hosted_bt_controller_init() != ESP_OK) return false;
+        if (esp_hosted_bt_controller_enable() != ESP_OK) {
+            esp_hosted_bt_controller_deinit(false);
+            return false;
+        }
+        if (nimble_port_init() == ESP_OK) return true;
+        esp_hosted_bt_controller_disable();
+        esp_hosted_bt_controller_deinit(false);
+        return false;
+    }
+#endif
+    return nimble_port_init() == ESP_OK;
+}
 
 static void notify(event_type_t type, uint16_t connection)
 {
@@ -98,7 +125,7 @@ void ble_handle(const radio_request_t *request, radio_state_t *state)
             return;
         }
         if (!events) events = xQueueCreate(8, sizeof(host_event_t));
-        if (!events || nimble_port_init() != ESP_OK) {
+        if (!events || !start_nimble()) {
             requested = false;
             state->phase = RADIO_FAILED;
             return;

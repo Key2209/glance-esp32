@@ -451,7 +451,7 @@ void UsbMonitor::openLink()
         ssh_.start(qEnvironmentVariable("SystemRoot") + "/System32/OpenSSH/ssh.exe",
                    {"-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                     "-o", "ConnectTimeout=5", host_,
-                    "python3 -u ~/esp/v555/bs/glance/tools/usb_metrics.py"});
+                    "python3 -u ~/esp/v611/bs/glance/tools/usb_metrics.py"});
     }
     emit changed();
 }

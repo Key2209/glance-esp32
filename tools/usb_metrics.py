@@ -13,11 +13,7 @@ def open_board():
     ports = list(Path("/dev/serial/by-id").glob("usb-Espressif_USB_JTAG_serial_debug_unit_*-if00"))
     if len(ports) != 1:
         raise RuntimeError("Expected one Espressif USB Serial/JTAG device")
-    board = serial.Serial(port=None, baudrate=115200, timeout=0.2, write_timeout=4, exclusive=True)
-    board.dtr = False
-    board.rts = False
-    board.port = str(ports[0])
-    board.open()
+    board = serial.Serial(str(ports[0]), baudrate=115200, timeout=0.2, write_timeout=4, exclusive=True)
     board.reset_input_buffer()
     return board
 

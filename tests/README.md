@@ -2,7 +2,7 @@
 
 ## 自动化
 
-Linux 在仓库根目录激活 ESP-IDF v5.5.5，先[构建模拟器](../simulator/README.md)。
+Linux 激活 ESP-IDF v6.1.1，先[构建固件](../README.md#构建固件)以获取 cJSON。模拟器测试需另行[构建模拟器](../simulator/README.md)。在仓库根目录执行以下命令。
 
 ```bash
 sh tests/preferences/run.sh
