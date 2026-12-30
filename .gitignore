@@ -1,6 +1,7 @@
 # Local builds and generated ESP-IDF configuration
 build/
 build-*/
+/game/_upstream_*/
 managed_components/
 sdkconfig
 sdkconfig.old

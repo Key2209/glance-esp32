@@ -10,7 +10,7 @@ typedef enum {
 
 typedef enum {
     PANEL_NONE, PANEL_QUICK, PANEL_WEATHER, PANEL_WIFI, PANEL_BLUETOOTH,
-    PANEL_CITY, PANEL_SCREEN, PANEL_DROPDOWN, PANEL_DESKTOP
+    PANEL_CITY, PANEL_SCREEN, PANEL_DROPDOWN, PANEL_DESKTOP, PANEL_GAME
 } panel_t;
 
 extern const lv_font_t desk_font_ui, desk_font_small, desk_font_bold, desk_font_title;
@@ -25,6 +25,7 @@ const char *weather_description(void);
 extern const lv_font_t desk_font_music, desk_font_display;
 extern const lv_image_dsc_t desk_play, desk_pause, desk_previous, desk_next;
 bool send_radio(const radio_request_t *request);
+desk_game_result_t launch_game(desk_game_mode_t mode);
 void radio_toggle_click(lv_event_t *event);
 lv_obj_t *radio_toggle_create(lv_obj_t *parent, int left, int middle, radio_kind_t kind);
 const char *radio_caption(const radio_state_t *state);

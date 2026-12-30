@@ -1,0 +1,13 @@
+diff --git a/components/p4_shared/p4_convert.c b/components/p4_shared/p4_convert.c
+--- a/components/p4_shared/p4_convert.c
++++ b/components/p4_shared/p4_convert.c
+@@ -343,7 +343,8 @@ static void mount_configs(gdma_buffer_mount_config_t *configs, int n, bool eof)
+             .flags = {
+                 .mark_eof = eof && last,
+                 .mark_final = last ? GDMA_FINAL_LINK_TO_NULL : GDMA_FINAL_LINK_TO_DEFAULT,
+-                .bypass_buffer_align_check = 1,
++                .bypass_buffer_addr_align_check = 1,
++                .bypass_buffer_size_align_check = 1,
+             },
+         };
+     }

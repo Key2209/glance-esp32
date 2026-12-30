@@ -1,0 +1,41 @@
+diff --git a/components/pcsx/core/libpcsxcore/sio.c b/components/pcsx/core/libpcsxcore/sio.c
+--- a/components/pcsx/core/libpcsxcore/sio.c
++++ b/components/pcsx/core/libpcsxcore/sio.c
+@@ -99,5 +99,10 @@
+ #define SIO_CYCLES		535
+ 
++static unsigned pad_transfer_cycles(void)
++{
++	return !strcmp(CdromId, "GLNC07701") ? 8u * 0x88u : SIO_CYCLES;
++}
++
+ void sioWrite8(unsigned char value) {
+ 	u16 ctrl = SWAPu16(CtrlReg);
+ 	int port = (ctrl >> 13) & 1, more_data = 0;
+@@ -121,7 +126,7 @@
+ 
+ 				if (more_data) {
+ 					bufcount = parp + 1;
+-					set_event(PSXINT_SIO, SIO_CYCLES);
++					set_event(PSXINT_SIO, pad_transfer_cycles());
+ 				}
+ 			}
+ 			else padst = 0;
+@@ -138,7 +143,7 @@
+ 				bufcount = parp + 1;
+ 			if (((ctrl & CTRL_ACK_IRQ) && more_data) ||
+ 			     (ctrl & CTRL_RX_IRQ)) {
+-				set_event(PSXINT_SIO, SIO_CYCLES);
++				set_event(PSXINT_SIO, pad_transfer_cycles());
+ 			}
+ 			return;
+ 	}
+@@ -233,7 +238,7 @@
+ 			bufcount = 1;
+ 			parp = 0;
+ 			padst = 1;
+-			set_event(PSXINT_SIO, SIO_CYCLES);
++			set_event(PSXINT_SIO, pad_transfer_cycles());
+ 			return;
+ 		case 0x81: // start memcard
+ 			if (McdDisable[port])

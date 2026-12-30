@@ -56,6 +56,14 @@ static int64_t control_us;
 static bool status_changed;
 static uint8_t pulse;
 static unsigned pulse_count;
+static int game_request = -1;
+
+int usb_debug_take_game(void)
+{
+    int request = game_request;
+    game_request = -1;
+    return request;
+}
 
 uint8_t usb_debug_take_pulse(void)
 {
@@ -660,6 +668,17 @@ static bool accept_art(char *line, desk_model_t *model, bool jpeg)
 static bool accept_line(char *line, desk_model_t *model, int source)
 {
     char tag[9], extra;
+    if (!source) {
+        static const char *const game_commands[] = {
+            "GL1 GAME PS1", "GL1 GAME FLIGHT", "GL1 GAME GBA", "GL1 GAME QUAKE"
+        };
+        for (int mode = 0; mode < 4; ++mode) {
+            if (!strcmp(line, game_commands[mode])) {
+                game_request = mode;
+                return false;
+            }
+        }
+    }
     if (!source && !strcmp(line, "GL1 HEALTH")) {
         const radio_state_t *wifi = &model->radios[RADIO_WIFI];
         printf("GL1 HEALTH wifi=%u phase=%u seen=%u online=%u saved=%u clock=%u audio=%u usb=%u pc_audio=%u weather=%u cache=%u sntp=%u cover=%u flags=%u sync=%u timed=%u offsets=%u jpeg=%u cover_side=%u pulses=%u playing=%u base=%06x accent=%06x mouse=%u keyboard=%u ink_title=%u ink_line=%u ink_next=%u dma_largest=%u uptime_s=%u"

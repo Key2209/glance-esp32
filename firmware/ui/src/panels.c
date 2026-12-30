@@ -4,9 +4,12 @@
 
 static struct {
     panel_t kind, parent;
-    lv_obj_t *shade, *body, *state, *rows[4], *values[4];
+    lv_obj_t *shade, *body, *state, *rows[DESK_GAME_MODE_COUNT], *values[DESK_GAME_MODE_COUNT];
+    lv_obj_t *game_details, *game_controls;
     lv_obj_t *confirm, *canvas;
     uint16_t *pixels;
+    desk_game_mode_t game;
+    bool launching;
 } panel;
 
 bool desk_ui_modal(void)
@@ -45,6 +48,7 @@ static void destroy_panel(void)
 
 void panel_close(void)
 {
+    if (panel.launching) return;
     destroy_panel();
     sync_scene();
 }
@@ -58,6 +62,7 @@ void panel_push(panel_t kind)
 
 void panel_back(void)
 {
+    if (panel.launching) return;
     if (panel.kind == PANEL_DESKTOP && desktop_back()) return;
     if ((panel.kind == PANEL_WIFI || panel.kind == PANEL_BLUETOOTH) && wireless_back()) return;
     panel_t parent = panel.parent;
@@ -218,9 +223,91 @@ static void weather_update(void)
     lv_obj_set_state(panel.confirm, LV_STATE_DISABLED, !online);
 }
 
+void desk_ui_game_result(desk_game_result_t result)
+{
+    if (panel.kind != PANEL_GAME) return;
+    panel.launching = result == DESK_GAME_STARTING;
+    text(panel.state, panel.launching ? "正在重启…" :
+         result == DESK_GAME_MISSING ? "请先安装游戏固件" : "启动失败，请重试");
+    for (uint32_t index = 0; index < lv_obj_get_child_count(panel.body); ++index) {
+        lv_obj_t *child = lv_obj_get_child(panel.body, index);
+        if (lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE))
+            lv_obj_set_state(child, LV_STATE_DISABLED, panel.launching);
+    }
+    if (!panel.launching) lv_obj_clear_state(panel.confirm, LV_STATE_DISABLED);
+}
+
+static void start_game(lv_event_t *event)
+{
+    LV_UNUSED(event);
+    desk_ui_game_result(launch_game(panel.game));
+}
+
+static void game_update(void)
+{
+    for (int index = 0; index < DESK_GAME_MODE_COUNT; ++index) {
+        bool selected = panel.game == (desk_game_mode_t)index;
+        background(panel.rows[index], selected ? FOAM : SOFT);
+        foreground(panel.values[index], selected ? SEA : INK);
+        lv_obj_set_flag(lv_obj_get_child(panel.rows[index], 1), LV_OBJ_FLAG_HIDDEN, !selected);
+    }
+}
+
+static void game_select(desk_game_mode_t mode)
+{
+    panel.game = mode;
+    const char *details = "CUE 和 BIN 放在 /roms/游戏名/";
+    const char *controls = "触屏手柄 · 从 MENU 选择 Back to Glance 返回";
+    if (mode == DESK_GAME_FLIGHT) {
+        details = "原生 3D 飞行，无需 SD 卡";
+        controls = "按住屏幕左侧或右侧转向，避开障碍";
+    } else if (mode == DESK_GAME_GBA) {
+        details = "GBA 动态重编译 · ROM 放在 /roms/gba/";
+        controls = "方向键选游戏，按 START 开始";
+    } else if (mode == DESK_GAME_QUAKE) {
+        details = "Quake 原生 3D · 需要 /id1/pak0.pak";
+        controls = "方向键移动，按 START 打开菜单";
+    }
+    text(panel.game_details, details);
+    text(panel.game_controls, controls);
+    if (!lv_obj_has_state(panel.confirm, LV_STATE_DISABLED))
+        text(panel.state, mode == DESK_GAME_FLIGHT ? "轻触左上角退出" :
+             mode == DESK_GAME_PS1 ? "退出时保存进度" : "按 MENU 返回 Glance");
+    game_update();
+}
+
+static void choose_game(lv_event_t *event)
+{
+    game_select((desk_game_mode_t)(intptr_t)lv_event_get_user_data(event));
+}
+
+static void game_create(void)
+{
+    const char *const modes[] = {"PS1 模拟器", "3D 飞行", "GBA 掌机", "Quake 3D"};
+    for (int index = 0; index < DESK_GAME_MODE_COUNT; ++index) {
+        int column = index & 1;
+        int row = index >> 1;
+        lv_obj_t *option = box(panel.body, 28 + 280 * column, 88 + 72 * row,
+                               264, 64, SOFT, 20);
+        tap(option, choose_game, index);
+        panel.rows[index] = option;
+        panel.values[index] = label(option, 0, 32, 264, modes[index], &desk_font_music, INK);
+        lv_obj_set_style_text_align(panel.values[index], LV_TEXT_ALIGN_CENTER, 0);
+        box(option, 100, 54, 64, 4, SEA, 2);
+    }
+    panel.game_details = label(panel.body, 34, 238, 532, "", &desk_font_music, INK);
+    panel.game_controls = label(panel.body, 34, 276, 532, "", &desk_font_music, MUTED);
+    box(panel.body, 34, 306, 532, 1, LINE, 0);
+    panel.state = label(panel.body, 34, 323, 532, "", &desk_font_music, INK);
+    button(panel.body, 28, 350, 198, 54, "取消", SOFT, INK, go_back, 0);
+    panel.confirm = button(panel.body, 242, 350, 330, 54, "重启并开始", NAV, NAV_TEXT, start_game, 0);
+    game_select(DESK_GAME_PS1);
+}
+
 void panel_update(void)
 {
     switch (panel.kind) {
+        case PANEL_GAME: game_update(); break;
         case PANEL_DESKTOP: desktop_update(); break;
         case PANEL_SCREEN: screen_update(); break;
         case PANEL_QUICK: quick_update(); break;
@@ -241,7 +328,7 @@ void panel_open(panel_t kind)
 static void show_panel(panel_t kind, panel_t parent)
 {
     if (desk_ui_modal() || kind == PANEL_NONE) return;
-    static const char *const titles[] = {"", "控制中心", "天气详情", "Wi-Fi", "蓝牙", "天气城市", "扩展屏幕", "", "电脑控制"};
+    static const char *const titles[] = {"", "控制中心", "天气详情", "Wi-Fi", "蓝牙", "天气城市", "扩展屏幕", "", "电脑控制", "游戏模式"};
     bool wireless = kind == PANEL_WIFI || kind == PANEL_BLUETOOTH;
     bool quick = kind == PANEL_QUICK;
     int width = wireless ? 760 : quick ? 688 : kind == PANEL_CITY || kind == PANEL_SCREEN ? 600 : 540;
@@ -249,6 +336,9 @@ static void show_panel(panel_t kind, panel_t parent)
     if (kind == PANEL_DESKTOP) {
         width = 720;
         height = 536;
+    } else if (kind == PANEL_GAME) {
+        width = 600;
+        height = 432;
     }
     panel.kind = kind;
     panel.parent = parent;
@@ -281,6 +371,7 @@ static void show_panel(panel_t kind, panel_t parent)
     icon(close, 27, 27, ICO_X, INK);
     if (quick) quick_create(panel.body);
     else if (kind == PANEL_DESKTOP) desktop_create(panel.body);
+    else if (kind == PANEL_GAME) game_create();
     else if (kind == PANEL_SCREEN) screen_create();
     else if (wireless) wireless_create(panel.body, kind == PANEL_WIFI ? RADIO_WIFI : RADIO_BLE);
     else if (kind == PANEL_CITY) choices_create();

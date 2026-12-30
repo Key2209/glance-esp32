@@ -60,10 +60,9 @@ static void more_settings(lv_event_t *event)
     connection_settings();
 }
 
-static void open_desktop(lv_event_t *event)
+static void open_control(lv_event_t *event)
 {
-    LV_UNUSED(event);
-    panel_push(PANEL_DESKTOP);
+    panel_push((panel_t)(intptr_t)lv_event_get_user_data(event));
 }
 
 static void show_networks(lv_event_t *event)
@@ -105,8 +104,9 @@ static void options(lv_obj_t *body)
 void quick_create(lv_obj_t *body)
 {
     clock_create(lv_obj_get_parent(body));
-    label(body, 30, 36, 240, "控制中心", &desk_font_ui, INK);
-    button(body, 401, 10, 139, 52, "电脑控制", CARD, SEA, open_desktop, 0);
+    label(body, 30, 36, 204, "控制中心", &desk_font_ui, INK);
+    button(body, 250, 10, 139, 52, "游戏模式", CARD, SEA, open_control, PANEL_GAME);
+    button(body, 401, 10, 139, 52, "电脑控制", CARD, SEA, open_control, PANEL_DESKTOP);
     lv_obj_t *settings = button(body, 552, 9, 54, 54, NULL, CARD, INK, more_settings, 0);
     icon(settings, 27, 27, ICO_SETTINGS, INK);
     connections(body);

@@ -9,7 +9,7 @@ export TZ=UTC0
     -Ifirmware/modules/radio/include -Ifirmware/modules/usb_screen/include \
     tests/preferences/preferences_test.c firmware/main/preferences.c firmware/app/app.c \
     -o "$build/preferences_test"
-for scenario in missing damaged restored debounce retry unavailable offline pc_clock network_clock checkpoint failed_clock; do
+for scenario in missing damaged restored debounce before_restart retry unavailable offline pc_clock network_clock checkpoint failed_clock; do
     "$build/preferences_test" "$scenario"
     echo "PASS $scenario"
 done

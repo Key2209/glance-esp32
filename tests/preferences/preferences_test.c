@@ -176,6 +176,21 @@ static void debounce(void)
     assert(model.brightness == 100 && model.volume == 0 && model.city == 3);
 }
 
+static void before_restart(void)
+{
+    boot();
+    assert(preferences_flush(&model) && !commits);
+    model.volume = 17;
+    preferences_changed();
+    commit_error = true;
+    assert(!preferences_flush(&model) && !controls_size);
+    commit_error = false;
+    assert(preferences_flush(&model) && controls_size == sizeof valid);
+    assert(preferences_flush(&model) && commits == 2);
+    boot();
+    assert(model.volume == 17);
+}
+
 static void retry(void)
 {
     boot();
@@ -290,6 +305,7 @@ int main(int argc, char **argv)
 {
     const struct { const char *name; void (*run)(void); } cases[] = {
         {"missing", missing}, {"damaged", damaged}, {"restored", restored},
+        {"before_restart", before_restart},
         {"debounce", debounce}, {"retry", retry}, {"unavailable", unavailable},
         {"offline", offline}, {"pc_clock", pc_clock}, {"network_clock", network_clock},
         {"checkpoint", checkpoint}, {"failed_clock", failed_clock}

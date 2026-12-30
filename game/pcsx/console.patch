@@ -1,0 +1,169 @@
+diff --git a/components/p4_shared/include/p4_console.h b/components/p4_shared/include/p4_console.h
+index b6b7db9..a2c6f18 100644
+--- a/components/p4_shared/include/p4_console.h
++++ b/components/p4_shared/include/p4_console.h
+@@ -7,9 +7,14 @@
+ 
+ #include "p4_board.h"
+ 
++#include <stdbool.h>
++
+ /* Starts UART console commands and log output. */
+ void p4_console_start(void);
+ /* Waits until earlier output is sent. */
+ void p4_console_drain(void);
++/* Returns and clears a GL1 EXIT request received by the console task. */
++bool p4_console_take_game_exit(void);
++void p4_console_set_menu_exit(bool enable);
+ 
+ #endif
+diff --git a/components/p4_shared/p4_console.c b/components/p4_shared/p4_console.c
+index 084ec9c..d1d2806 100644
+--- a/components/p4_shared/p4_console.c
++++ b/components/p4_shared/p4_console.c
+@@ -14,6 +14,7 @@
+ 
+ #include <inttypes.h>
+ #include <stdarg.h>
++#include <stdatomic.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -54,6 +55,18 @@
+ 
+ static const char *TAG = "p4_nano";
+ static SemaphoreHandle_t lock;
++static atomic_bool game_exit;
++static atomic_bool menu_exit;
++
++void p4_console_set_menu_exit(bool enable)
++{
++    atomic_store(&menu_exit, enable);
++}
++
++static void leave_notice(const char *message)
++{
++    ESP_LOGW(TAG, "%s", message);
++}
+ #if CONFIG_PCSX_GPU_APPROX
+ static const char *const approx_keys[PCSX_GPU_APPROX_MODES] = {"off", "auto", "auto+", "full",
+     "flat", "auto+flat", "full+flat"};
+@@ -330,7 +343,19 @@ static void command_line(const char *line)
+ {
+     if (line[0])
+         pcsx_profile_disturb(PCSX_PROFILE_COMMAND);
+-    if (strcmp(line, "screenshot") == 0 || strcmp(line, "screenshot raw") == 0)
++    if (strcmp(line, "GL1 EXIT") == 0)
++    {
++        if (atomic_load(&menu_exit))
++            atomic_store(&game_exit, true);
++        else if (pcsx_control_hold(GAME_HOLD_MS))
++        {
++            p4_game_leave(leave_notice);
++            pcsx_control_release();
++        }
++    }
++    else if (strcmp(line, "GL1 SHOT") == 0)
++        p4_lcd_screenshot(true);
++    else if (strcmp(line, "screenshot") == 0 || strcmp(line, "screenshot raw") == 0)
+     {
+         esp_err_t result = p4_lcd_screenshot(!line[10]);
+         if (result != ESP_OK)
+@@ -403,6 +428,11 @@ static void command_line(const char *line)
+         state_command(line);
+ }
+ 
++bool p4_console_take_game_exit(void)
++{
++    return atomic_exchange_explicit(&game_exit, false, memory_order_acq_rel);
++}
++
+ static const char *command_name(unsigned id)
+ {
+     switch (id)
+@@ -494,6 +524,13 @@ static bool touch_input(void)
+ #endif
+     uint16_t buttons = (uint16_t)(held | pressed);
+ 
++    if (atomic_load(&menu_exit))
++    {
++        if (pressed & P4_VIRTUAL_PAD_MENU)
++            atomic_store(&game_exit, true);
++        return false;
++    }
++
+     if (esp_timer_get_time() - serial_us <= PCSX_SERIAL_HOLD_US)
+         buttons |= serial_held;
+     /* The menu saves and loads states on the card. */
+@@ -515,7 +552,7 @@ static void serial_input(void *context, const struct pcsx_serial_input *input)
+     }
+     else
+ #endif
+-    pcsx_serial_hold(p4_menu_input(input->buttons) ? 0 : input->buttons);
++    pcsx_serial_hold(!atomic_load(&menu_exit) && p4_menu_input(input->buttons) ? 0 : input->buttons);
+     if (input->command)
+         serial_command(input);
+ }
+diff --git a/tools/tests/console_test.c b/tools/tests/console_test.c
+index c248185..44b51fb 100644
+--- a/tools/tests/console_test.c
++++ b/tools/tests/console_test.c
+@@ -163,6 +163,12 @@ void pcsx_control_release(void)
+     held = false;
+     releases++;
+ }
++static unsigned leave_count;
++void p4_game_leave(void (*notice)(const char *message))
++{
++    assert(held && notice);
++    ++leave_count;
++}
+ void p4_game(const char *folder)
+ {
+     assert(!folder || held);
+@@ -785,6 +791,12 @@ int main(void)
+     assert(state_load && state_slot == 2);
+     test_serial();
+     test_card();
++    hold_busy = false;
++    command_line("GL1 EXIT");
++    assert(leave_count == 1 && !held);
++    p4_console_set_menu_exit(true);
++    command_line("GL1 EXIT");
++    assert(leave_count == 1 && p4_console_take_game_exit() && !p4_console_take_game_exit());
+     puts("console OK");
+     return 0;
+ }
+diff --git a/tools/tests/virtual_pad_console_test.c b/tools/tests/virtual_pad_console_test.c
+index 3f25abb..03ae867 100644
+--- a/tools/tests/virtual_pad_console_test.c
++++ b/tools/tests/virtual_pad_console_test.c
+@@ -137,6 +137,10 @@ void p4_info(void)
+ void p4_game(const char *folder)
+ {
+ }
++void p4_game_leave(void (*notice)(const char *message))
++{
++    (void)notice;
++}
+ bool p4_sd_ready(void)
+ {
+     return true;
+@@ -498,6 +502,8 @@ static void check_unavailable(void)
+     serial(0, PCSX_SERIAL_COMMAND_HOME);
+     assert(p4_menu_active());
+     press(PCSX_SERIAL_UP);
++    assert(!strcmp(item(), "Back to Glance"));
++    press(PCSX_SERIAL_UP);
+     assert(!strcmp(item(), "Settings"));
+     press(PCSX_SERIAL_A);
+     press(PCSX_SERIAL_UP);
+@@ -716,6 +722,8 @@ static void check_settings(void)
+     RELEASE();
+     run(40);
+     press(PCSX_SERIAL_UP);
++    assert(!strcmp(item(), "Back to Glance"));
++    press(PCSX_SERIAL_UP);
+     assert(!strcmp(item(), "Settings"));
+     press(PCSX_SERIAL_A);
+     press(PCSX_SERIAL_UP);

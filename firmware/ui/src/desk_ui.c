@@ -22,8 +22,19 @@ static struct {
     desk_page_t page;
     desk_action_cb_t callback;
     desk_radio_cb_t radio;
+    desk_game_cb_t game;
     void *context;
 } shell;
+
+void desk_ui_set_game_launcher(desk_game_cb_t callback)
+{
+    shell.game = callback;
+}
+
+desk_game_result_t launch_game(desk_game_mode_t mode)
+{
+    return shell.game ? shell.game(mode, shell.context) : DESK_GAME_MISSING;
+}
 
 bool send_radio(const radio_request_t *request)
 {

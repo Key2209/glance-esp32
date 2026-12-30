@@ -2,7 +2,7 @@ idf_build_get_property(board GLANCE_BOARD)
 if(IDF_TARGET STREQUAL "esp32p4")
     set(cover_driver esp_driver_jpeg)
 endif()
-idf_component_register(SRCS main.c preferences.c PRIV_REQUIRES ${board} app ui radio usb_screen weather nvs_flash esp_timer esp_driver_usb_serial_jtag esp_driver_uart ${cover_driver})
+idf_component_register(SRCS main.c preferences.c PRIV_REQUIRES ${board} app ui radio usb_screen weather app_update nvs_flash esp_timer esp_driver_usb_serial_jtag esp_driver_uart ${cover_driver})
 if(NOT DEFINED GLANCE_USB_DEBUG AND board STREQUAL "waveshare_p4_7b" AND
    CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG AND NOT CONFIG_GLANCE_SCREEN_SERIAL)
     set(GLANCE_USB_DEBUG ON)

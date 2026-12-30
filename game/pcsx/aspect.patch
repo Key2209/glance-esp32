@@ -1,0 +1,34 @@
+diff --git a/components/p4_dsi/p4_dsi_lcd.c b/components/p4_dsi/p4_dsi_lcd.c
+--- a/components/p4_dsi/p4_dsi_lcd.c
++++ b/components/p4_dsi/p4_dsi_lcd.c
+@@ -1052,16 +1052,24 @@ static esp_err_t start_scale(const void *pixels, unsigned width, unsigned height,
+     if (atomic_load(&menu_mode) && !menu_picture)
+         return MENU_DROP;
+ 
+-    /* Games fill the 4:3 area of the panel, menu pictures the whole panel.
+-       The width scales in 1/16 steps, allowing cropped edges or side
+-       borders; 240 lines take a whole number of panel rows where the area
+-       height is a multiple of 240, else the height scales as the width. */
+     struct pcsx_panel info;
+     unsigned area_x = 0, area_y = 0, area_w = LCD_WIDTH, area_h = LCD_HEIGHT;
+     p4_lcd_panel(&info);
+-    if (!menu_picture)
++    bool square_pixels = frontend && ((width == 240 && height == 160) ||
++            (width == 512 && height == 300));
++    if (square_pixels)
++    {
++        unsigned scale_x = area_w * SCALE_ONE / width;
++        unsigned scale_y = area_h * SCALE_ONE / height;
++        unsigned scale = scale_x < scale_y ? scale_x : scale_y;
++        area_w = width * scale / SCALE_ONE;
++        area_h = height * scale / SCALE_ONE;
++        area_x = (LCD_WIDTH - area_w) / 2;
++        area_y = (LCD_HEIGHT - area_h) / 2;
++    }
++    else if (!menu_picture)
+         pcsx_panel_game_area(&info, &area_x, &area_y, &area_w, &area_h);
+-    bool whole_rows = area_h % 240 == 0;
++    bool whole_rows = !square_pixels && area_h % 240 == 0;
+     unsigned rows = whole_rows && area_h / 240 ? area_h / 240 : 1;
+     fit(width, area_w, true, &geometry.in_x, &geometry.in_w, &geometry.out_x,
+             &geometry.scale_x);

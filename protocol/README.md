@@ -4,6 +4,8 @@
 
 仅用于可信设备。序列号与会话标签不提供认证或加密。
 
+游戏调试仅使用 P4 的 USB Serial/JTAG 直连口，每条命令以 LF 结束。桌面收到 `GL1 GAME PS1`、`GL1 GAME FLIGHT`、`GL1 GAME GBA` 或 `GL1 GAME QUAKE` 会保存设置并重启进入对应模式。这些命令无需会话，不经过 UART0。游戏运行时支持 `GL1 EXIT` 返回桌面和 `GL1 SHOT` 读取画面。截图从 `SCREENSHOT_BEGIN 宽 高 RGB565LE 字节数 CRC32` 开始，若有 `deflate=压缩字节数`，拼接 `SS` 行的 Base64 数据并解码后以 raw DEFLATE 解压。用未压缩像素数据核验 CRC32，末行为 `SCREENSHOT_END`。PS1 沿用上游控制台协议。
+
 ## 连接和电脑状态
 
 可打印 ASCII，单空格分隔，LF 结尾。发往固件每行最多 49,151 字节（不含 LF）。十进制数字除时间外无前导零。`tag` 为 8 位小写十六进制。`seq` 采样号和 `id` 控制号在会话内各自递增，范围 1–999999999。

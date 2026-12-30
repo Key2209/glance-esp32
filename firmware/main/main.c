@@ -1,6 +1,9 @@
 #include "board.h"
 #include "desk_ui.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "nvs.h"
 #include "nvs_flash.h"
 #include "preferences.h"
 #include "weather.h"
@@ -13,6 +16,44 @@
 static desk_model_t model;
 static bool radio_ready;
 static unsigned screen_sources;
+static lv_timer_t *game_timer;
+
+static void boot_game(lv_timer_t *timer)
+{
+    const esp_partition_t *game = lv_timer_get_user_data(timer);
+    esp_err_t result = esp_ota_set_boot_partition(game);
+    if (result == ESP_OK) esp_restart();
+    game_timer = NULL;
+    ESP_LOGE("glance", "Game boot selection failed: %s", esp_err_to_name(result));
+    desk_ui_game_result(DESK_GAME_FAILED);
+}
+
+static desk_game_result_t start_game(desk_game_mode_t mode, void *context)
+{
+    (void)context;
+    if (game_timer) return DESK_GAME_STARTING;
+    if ((unsigned)mode >= DESK_GAME_MODE_COUNT) return DESK_GAME_FAILED;
+    const esp_partition_t *game = esp_partition_find_first(ESP_PARTITION_TYPE_APP,
+        ESP_PARTITION_SUBTYPE_APP_OTA_0, "ps1");
+    esp_app_desc_t image;
+    if (!game || esp_ota_get_partition_description(game, &image) != ESP_OK ||
+        (strncmp(image.project_name, "glance_games", sizeof image.project_name) &&
+         (mode > DESK_GAME_FLIGHT ||
+          strncmp(image.project_name, "glance_ps1", sizeof image.project_name))))
+        return DESK_GAME_MISSING;
+    if (!preferences_flush(&model)) return DESK_GAME_FAILED;
+    nvs_handle_t selection;
+    if (nvs_open("glance_game", NVS_READWRITE, &selection) != ESP_OK) return DESK_GAME_FAILED;
+    esp_err_t result = nvs_set_u8(selection, "mode", (uint8_t)mode);
+    if (result == ESP_OK) result = nvs_set_u8(selection, "flight", mode == DESK_GAME_FLIGHT);
+    if (result == ESP_OK) result = nvs_commit(selection);
+    nvs_close(selection);
+    if (result != ESP_OK) return DESK_GAME_FAILED;
+    game_timer = lv_timer_create(boot_game, 180, (void *)game);
+    if (!game_timer) return DESK_GAME_FAILED;
+    lv_timer_set_repeat_count(game_timer, 1);
+    return DESK_GAME_STARTING;
+}
 
 static void on_action(desk_action_t action, int value, void *context)
 {
@@ -96,6 +137,11 @@ static void refresh(lv_timer_t *timer)
         usb_debug_report(&model);
         changed = true;
     }
+    int game = usb_debug_take_game();
+    if (game >= 0 && game < DESK_GAME_MODE_COUNT) {
+        desk_game_result_t result = start_game((desk_game_mode_t)game, NULL);
+        ESP_LOGI("glance", "Game boot request %d result %d", game, result);
+    }
 #endif
     changed |= preferences_poll(&model);
     changed |= weather_poll(&model, model.radios[RADIO_WIFI].connected);
@@ -126,6 +172,7 @@ void app_main(void)
                     lv_display_get_vertical_resolution(display) == DESK_HEIGHT && board_touch()
                     ? ESP_OK : ESP_ERR_INVALID_STATE);
     desk_ui_init(lv_display_get_screen_active(display), board_touch(), on_action, on_radio, NULL);
+    desk_ui_set_game_launcher(start_game);
     desk_ui_update(&model);
     board_unlock();
     ESP_ERROR_CHECK(board_brightness(model.brightness));

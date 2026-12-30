@@ -74,6 +74,20 @@ void preferences_changed(void)
     save_at = esp_timer_get_time() + 1200000;
 }
 
+bool preferences_flush(const desk_model_t *model)
+{
+    if (!available || !save_at) return true;
+    settings_t data = {1, model->brightness, model->volume, model->muted, model->motion,
+                       model->night, model->twelve_hour, model->city, radios[RADIO_WIFI], radios[RADIO_BLE]};
+    if (nvs_set_blob(storage, "controls", &data, sizeof data) != ESP_OK || nvs_commit(storage) != ESP_OK) {
+        ESP_LOGW("glance", "Unable to persist preferences");
+        save_at = esp_timer_get_time() + 60000000;
+        return false;
+    }
+    save_at = 0;
+    return true;
+}
+
 void preferences_pc_clock(desk_model_t *model, time_t epoch)
 {
     int64_t uptime = esp_timer_get_time();
@@ -95,16 +109,7 @@ bool preferences_poll(desk_model_t *model)
         app_clock(model, now);
     }
     if (!available) return synced;
-    if (save_at && uptime >= save_at) {
-        settings_t data = {1, model->brightness, model->volume, model->muted, model->motion,
-                           model->night, model->twelve_hour, model->city, radios[RADIO_WIFI], radios[RADIO_BLE]};
-        if (nvs_set_blob(storage, "controls", &data, sizeof data) == ESP_OK && nvs_commit(storage) == ESP_OK)
-            save_at = 0;
-        else {
-            ESP_LOGW("glance", "Unable to persist preferences");
-            save_at = uptime + 60000000;
-        }
-    }
+    if (save_at && uptime >= save_at) preferences_flush(model);
     if (!model->clock_estimated && plausible(now) && uptime >= checkpoint_at) {
         bool saved = nvs_set_i64(storage, "clock", now) == ESP_OK && nvs_commit(storage) == ESP_OK;
         checkpoint_at = uptime + (saved ? 3600000000LL : 60000000LL);

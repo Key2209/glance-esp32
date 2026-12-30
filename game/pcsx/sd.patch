@@ -1,0 +1,12 @@
+diff --git a/components/p4_shared/p4_board.c b/components/p4_shared/p4_board.c
+--- a/components/p4_shared/p4_board.c
++++ b/components/p4_shared/p4_board.c
+@@ -258,7 +258,6 @@
+     host.slot = SDMMC_HOST_SLOT_0;
+     host.do_transaction = sd_transaction;
+     host.set_card_clk = sd_set_card_clk;
+-    /* 40 MHz high speed; card init falls back when a card lacks it. */
+-    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
++    host.max_freq_khz = SDMMC_FREQ_DEFAULT;
+     /* Reads and writes of buffers that are not cache-line aligned go
+        through this PSRAM buffer, not an internal DMA one per transfer.

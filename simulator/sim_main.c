@@ -267,6 +267,47 @@ static int check_desktop(lv_indev_t *input, demo_t *demo)
     return desk_ui_modal() ? 74 : 0;
 }
 
+static unsigned game_launches;
+static desk_game_mode_t last_game;
+
+static desk_game_result_t test_launch(desk_game_mode_t mode, void *context)
+{
+    if (!context) return DESK_GAME_FAILED;
+    last_game = mode;
+    ++game_launches;
+    return DESK_GAME_STARTING;
+}
+
+static int check_game(lv_indev_t *input)
+{
+    static const struct {
+        int x;
+        int y;
+        desk_game_mode_t mode;
+    } modes[] = {
+        {372, 204, DESK_GAME_PS1},
+        {652, 204, DESK_GAME_FLIGHT},
+        {372, 284, DESK_GAME_GBA},
+        {652, 284, DESK_GAME_QUAKE},
+    };
+    desk_ui_quick();
+    press(input, 640, 52);
+    if (!desk_ui_modal() || panel_is_quick()) return 75;
+    desk_ui_set_game_launcher(test_launch);
+    for (size_t index = 0; index < sizeof modes / sizeof modes[0]; ++index) {
+        press(input, modes[index].x, modes[index].y);
+        press(input, 615, 461);
+        if (game_launches != index + 1 || last_game != modes[index].mode || !desk_ui_modal())
+            return (int)(76 + index);
+        desk_ui_game_result(DESK_GAME_FAILED);
+    }
+    press(input, 340, 461);
+    if (!panel_is_quick()) return 81;
+    desk_ui_back();
+    desk_ui_set_game_launcher(NULL);
+    return desk_ui_modal() ? 82 : 0;
+}
+
 static int check_control_center(lv_indev_t *input, demo_t *demo)
 {
     desk_model_t *model = &demo->model;
@@ -390,7 +431,8 @@ static int check_control_center(lv_indev_t *input, demo_t *demo)
         if (desk_ui_modal()) return 42;
     }
     int result = check_dropdown(input, demo);
-    return result ? result : check_desktop(input, demo);
+    if (!result) result = check_desktop(input, demo);
+    return result ? result : check_game(input);
 }
 
 typedef struct { int red, green, blue; } sky_sample_t;

@@ -9,6 +9,7 @@
 - **电脑** 在标题或卡片上左右滑动，切换「电脑概览」「性能趋势」「网络速率」。圆点只表示位置。离开再返回时保留当前页，重启后回到概览。
 - **电脑底栏** 查看键鼠电量，点当前音频输出可直接选设备。点「电脑控制」分应用调音量、调外屏亮度或运行场景。板载屏幕亮度独立。
 - **音乐** 点封面切换布局，点歌词进入纯歌词。轻触唤醒控件，拖动进度条后松手跳转。返回键依次退出纯歌词和音乐页。
+- **游戏模式** 在控制中心选择 PS1、3D 飞行、GBA 或 Quake 3D，点「重启并开始」。原生飞行无需 SD 卡，GBA ROM 放在 `/roms/gba/`，Quake 数据放在 `/id1/pak0.pak`。PS1 需要 CUE 和 BIN，游戏中可从菜单返回 Glance。详见[游戏分区安装和操作说明](game/README.md)。
 
 模拟器预览 · [桌面](simulator/previews/clock-desktop.png) · [控制中心](simulator/previews/clock-center.png) · [天气](simulator/previews/clock-scenes.png) · [昼夜缩时](simulator/previews/clock-day.webp)
 
@@ -37,3 +38,7 @@ idf.py -B build-usb-debug -DGLANCE_USB_DEBUG=ON build
 ## 开发
 
 [交接速读](docs/desktop-app-handoff.md) · [架构](docs/architecture.md) · [GL1 协议](protocol/README.md) · [模拟器](simulator/README.md) · [测试](tests/README.md)
+
+## 游戏模式
+
+控制中心的游戏模式现在包含 PS1、SUN RUN 飞行、GBA 和 Quake 3D。GBA 使用固定版本的 `gpsp-esp32` RV32 动态重编译核心，Quake 使用固定版本的 `esp32-quake` `quakegeneric` 核心。两者都从 SD 卡读取用户自己的游戏文件，工程不包含 ROM、BIOS 或 Quake 商业数据。
